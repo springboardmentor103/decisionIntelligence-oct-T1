@@ -279,3 +279,621 @@ cd backend
 .\mvnw.cmd package
 ```
 Output artifact: `target/backend-0.0.1-SNAPSHOT.jar`
+
+---
+
+## 7. Discussion Management (Milestone 3 - Phase 1)
+
+DecisionHub provides threaded discussion threads, replies, and community moderation for decisions.
+
+### 1. Discussion & Comment Entity Model
+
+```mermaid
+erDiagram
+    DECISIONS ||--o{ COMMENTS : "contains (1:N)"
+    USERS ||--o{ COMMENTS : "writes (1:N)"
+    COMMENTS ||--o{ COMMENTS : "parent_of (1:N replies)"
+
+    COMMENTS {
+        bigint id PK
+        bigint decision_id FK "fk_comments_decision"
+        bigint user_id FK "fk_comments_user"
+        bigint parent_comment_id FK "fk_comments_parent"
+        text content
+        boolean is_deleted
+        datetime created_at
+        datetime updated_at
+    }
+```
+
+- **Threaded Hierarchies**: Top-level comments have `parent_comment_id = NULL`. Replies point to their parent `Comment`.
+- **Soft Deletion Policy**: When a comment is deleted, `is_deleted = true` and `content = "[This comment has been deleted]"`. Child replies remain intact and linked in the thread.
+
+---
+
+### 2. Discussion Permissions & Access Control
+
+| Action | Comment Author | Community Moderator | Global Admin (`ROLE_ADMIN`) | Non-Member / Other User |
+|---|:---:|:---:|:---:|:---:|
+| **Create Comment / Reply** | Yes | Yes | Yes | If decision is public or active community member |
+| **View Comments** | Yes | Yes | Yes | Public or authorized member |
+| **Edit Comment** | **Yes** | No | No | No |
+| **Delete / Moderate Comment** | **Yes** | **Yes (in community)** | **Yes (globally)** | No |
+
+---
+
+### 3. API Reference Catalog
+
+Base Path: `/api/v1`
+
+| HTTP Method | Path | Auth Required | Description |
+|---|---|:---:|---|
+| `POST` | `/api/v1/decisions/{decisionId}/comments` | Yes | Create top-level comment on a decision |
+| `GET` | `/api/v1/decisions/{decisionId}/comments` | Optional* | Retrieve paginated top-level comments |
+| `PUT` | `/api/v1/comments/{commentId}` | Yes | Edit own comment (author only) |
+| `DELETE` | `/api/v1/comments/{commentId}` | Yes | Delete comment (author, community moderator, admin) |
+| `POST` | `/api/v1/comments/{commentId}/replies` | Yes | Create threaded reply to a comment |
+| `GET` | `/api/v1/comments/{commentId}/replies` | Optional* | Retrieve paginated replies for a parent comment |
+| `GET` | `/api/v1/decisions/{decisionId}/discussions/summary` | Optional* | Retrieve discussion activity metrics |
+
+*\*Public decisions allow public access; private decisions enforce authentication and access restrictions.*
+
+---
+
+### 4. Sample Payloads
+
+#### Create / Update Comment Request
+```json
+{
+  "content": "Kafka offers superior event persistence and partition scalability compared to traditional message brokers."
+}
+```
+
+#### Comment Response DTO
+```json
+{
+  "success": true,
+  "message": "Comment created successfully",
+  "data": {
+    "id": 1,
+    "decisionId": 10,
+    "author": {
+      "id": 1,
+      "fullName": "Alice Johnson",
+      "email": "alice@example.com"
+    },
+    "content": "Kafka offers superior event persistence and partition scalability compared to traditional message brokers.",
+    "parentCommentId": null,
+    "isDeleted": false,
+    "replyCount": 0,
+    "createdAt": "2026-11-24T17:25:00",
+    "updatedAt": "2026-11-24T17:25:00"
+  },
+  "timestamp": "2026-11-24T17:25:00"
+}
+```
+
+#### Discussion Summary Response DTO
+```json
+{
+  "success": true,
+  "message": "Discussion summary retrieved successfully",
+  "data": {
+    "decisionId": 10,
+    "totalComments": 14,
+    "totalTopLevelComments": 5,
+    "totalReplies": 9,
+    "lastActivityAt": "2026-11-24T17:25:30"
+  },
+  "timestamp": "2026-11-24T17:25:30"
+}
+```
+
+---
+
+## 8. Milestone 3, Phase 2: Feedback Management
+
+DecisionHub provides structured feedback management attached to decision boards and specific options, offering actionable suggestions, advice, and recommendations with formal moderation and status lifecycles.
+
+### 1. Data Model & Relationships
+
+```mermaid
+erDiagram
+    DECISIONS ||--o{ FEEDBACKS : "receives"
+    USERS ||--o{ FEEDBACKS : "authors"
+    OPTIONS ||--o{ FEEDBACKS : "targets (optional)"
+    USERS ||--o{ FEEDBACKS : "reviews"
+
+    FEEDBACKS {
+        bigint id PK
+        bigint decision_id FK "fk_feedbacks_decision"
+        bigint author_id FK "fk_feedbacks_author"
+        bigint option_id FK "fk_feedbacks_option"
+        varchar feedback_type "SUGGESTION, ADVICE, RECOMMENDATION, GENERAL_FEEDBACK"
+        text content
+        varchar status "SUBMITTED, UNDER_REVIEW, ACCEPTED, REJECTED, RESOLVED"
+        boolean is_deleted
+        bigint reviewed_by_id FK "fk_feedbacks_reviewed_by"
+        datetime reviewed_at
+        varchar status_reason
+        datetime created_at
+        datetime updated_at
+    }
+```
+
+- **Feedback Types**:
+  - `SUGGESTION`: Constructive proposals for improving the decision or an option.
+  - `ADVICE`: Guidance or domain wisdom regarding decision execution.
+  - `RECOMMENDATION`: Explicit recommendation endorsing or cautioning an option.
+  - `GENERAL_FEEDBACK`: Broad feedback on the overall poll or discussion scope.
+- **Feedback Lifecycle Statuses**:
+  - `SUBMITTED`: Newly posted by a community member (default).
+  - `UNDER_REVIEW`: Decision owner or moderator is evaluating the feedback.
+  - `ACCEPTED`: Feedback or recommendation adopted into consideration.
+  - `REJECTED`: Feedback evaluated and dismissed (with optional rationale).
+  - `RESOLVED`: Action items resulting from feedback have been addressed.
+
+---
+
+### 2. Permissions & Access Policy
+
+| Action | Feedback Author | Decision Owner | Community Moderator | Global Admin (`ROLE_ADMIN`) | Other Member / Public |
+|---|:---:|:---:|:---:|:---:|:---:|
+| **Submit Feedback** | Yes | Yes | Yes | Yes | If decision is public or member |
+| **View Feedback** | Yes | Yes | Yes | Yes | If decision is public or member |
+| **Edit Feedback Content** | **Yes** | No | No | No | No |
+| **Delete Feedback** | **Yes** | **Yes** | **Yes** | **Yes** | No |
+| **Update Status (Review)** | No* | **Yes** | **Yes** | **Yes** | No |
+
+*\*Ordinary users cannot approve, reject, or change the status of their own or others' feedback unless they possess decision ownership, community moderation, or administrative authority.*
+
+---
+
+### 3. API Reference Catalog
+
+Base Path: `/api/v1`
+
+| HTTP Method | Path | Auth Required | Description |
+|---|---|:---:|---|
+| `POST` | `/api/v1/decisions/{decisionId}/feedback` | Yes | Submit structured feedback on a decision or option |
+| `GET` | `/api/v1/decisions/{decisionId}/feedback` | Optional* | Retrieve paginated feedback with optional type filtering |
+| `GET` | `/api/v1/feedback/{feedbackId}` | Optional* | Retrieve individual feedback details |
+| `PUT` | `/api/v1/feedback/{feedbackId}` | Yes | Edit own feedback content or associated option (author only) |
+| `DELETE` | `/api/v1/feedback/{feedbackId}` | Yes | Soft-delete feedback (author, decision owner, moderator, admin) |
+| `PUT` | `/api/v1/feedback/{feedbackId}/status` | Yes | Change feedback lifecycle status with optional reviewer reason |
+| `GET` | `/api/v1/decisions/{decisionId}/feedback/summary` | Optional* | Retrieve aggregated feedback metrics, status and type counts |
+
+*\*Public decisions allow public access; private decisions enforce authentication and access restrictions.*
+
+---
+
+### 4. Sample Payloads
+
+#### Submit Feedback Request
+```json
+{
+  "feedbackType": "SUGGESTION",
+  "content": "Consider setting up benchmark tests comparing throughput and latency under high partition loads.",
+  "optionId": 2
+}
+```
+
+#### Feedback Response DTO
+```json
+{
+  "success": true,
+  "message": "Feedback submitted successfully",
+  "data": {
+    "id": 1,
+    "decisionId": 10,
+    "author": {
+      "id": 1,
+      "fullName": "Alice Johnson",
+      "email": "alice@example.com"
+    },
+    "option": {
+      "id": 2,
+      "title": "Apache Kafka"
+    },
+    "feedbackType": "SUGGESTION",
+    "content": "Consider setting up benchmark tests comparing throughput and latency under high partition loads.",
+    "status": "SUBMITTED",
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "statusReason": null,
+    "isDeleted": false,
+    "createdAt": "2026-11-24T17:50:00",
+    "updatedAt": "2026-11-24T17:50:00"
+  },
+  "timestamp": "2026-11-24T17:50:00"
+}
+```
+
+#### Update Feedback Status Request
+```json
+{
+  "status": "ACCEPTED",
+  "reason": "Approved: 3-node cluster architecture meets reliability criteria and budget."
+}
+```
+
+#### Feedback Summary Response DTO
+```json
+{
+  "success": true,
+  "message": "Feedback summary retrieved successfully",
+  "data": {
+    "decisionId": 10,
+    "totalFeedback": 8,
+    "countsByType": {
+      "SUGGESTION": 3,
+      "ADVICE": 2,
+      "RECOMMENDATION": 2,
+      "GENERAL_FEEDBACK": 1
+    },
+    "countsByStatus": {
+      "SUBMITTED": 3,
+      "UNDER_REVIEW": 2,
+      "ACCEPTED": 2,
+      "REJECTED": 1,
+      "RESOLVED": 0
+    },
+    "lastActivityAt": "2026-11-24T17:55:00"
+  },
+  "timestamp": "2026-11-24T17:55:00"
+}
+```
+
+---
+
+## 9. Milestone 3, Phase 3: Notification System
+
+DecisionHub features a centralized, in-app notification engine delivering targeted, event-driven alerts across discussions, feedback workflows, voting activity, community membership, and deadline lifecycles.
+
+### 1. Data Model & Architecture
+
+```mermaid
+erDiagram
+    USERS ||--o{ NOTIFICATIONS : "receives"
+
+    NOTIFICATIONS {
+        bigint id PK
+        bigint user_id FK "fk_notifications_user"
+        varchar type "NotificationType enum"
+        text message
+        boolean is_read
+        bigint reference_id
+        datetime created_at
+        datetime updated_at
+    }
+```
+
+- **Notification Fields**:
+  - `user`: Recipient of the notification.
+  - `type`: Enum categorizing the notification trigger.
+  - `message`: User-friendly human readable notification text.
+  - `isRead`: Boolean read flag (default `false`).
+  - `referenceId`: Optional ID linking to the related decision, comment, or community.
+  - `createdAt`: Timestamp when the notification was generated.
+
+---
+
+### 2. Supported Notification Event Types
+
+| Category | Type | Trigger / Recipient |
+|---|---|---|
+| **Discussions** | `COMMENT_RECEIVED` | Someone comments on a user's decision (notifies decision creator). |
+| | `COMMENT_REPLY` | Someone replies to a user's comment (notifies parent comment author). |
+| **Feedback** | `FEEDBACK_RECEIVED` | Someone submits feedback on a user's decision (notifies decision creator). |
+| | `FEEDBACK_STATUS_CHANGED` | Feedback status updated by reviewer (notifies feedback author). |
+| **Voting** | `VOTE_RECEIVED` | Someone votes on a poll (notifies poll creator). |
+| | `POLL_DEADLINE_APPROACHING` | Scheduled reminder when poll deadline is within 24 hours. |
+| | `DECISION_CLOSED` | Poll voting period expired and decision auto-closed. |
+| **Community** | `MEMBERSHIP_REQUESTED` | New user joins community (notifies community creator). |
+| | `MEMBERSHIP_APPROVED` | User membership request approved. |
+| | `MEMBERSHIP_REJECTED` | User membership request rejected. |
+| | `MEMBER_REMOVED` | User removed from community. |
+| | `COMMUNITY_OWNERSHIP_TRANSFERRED` | Community ownership reassigned. |
+| **System** | `SYSTEM` | Platform-wide administrative or system broadcast. |
+
+---
+
+### 3. Permissions & Deduplication Rules
+
+- **Strict Recipient Isolation**: Users can only view, mark as read, or delete notifications where `user_id == authenticatedUserId`. Accessing another user's notification returns `403 Forbidden`.
+- **Self-Action Suppression**: The system suppresses notification generation when a user performs an action on their own resources (e.g. author commenting on their own decision).
+- **Scheduled Reminder Deduplication**: The scheduler verifies via `existsByUserIdAndTypeAndReferenceId` before publishing deadline reminders, preventing duplicate alerts.
+
+---
+
+### 4. Scheduled Background Jobs
+
+- **Class**: `DecisionDeadlineScheduler`
+- **Execution Interval**: Fixed rate of 60 seconds (`fixedDelay = 60000`).
+- **Behaviors**:
+  1. **Approaching Deadlines**: Scans active decisions expiring within the next 24 hours. Emits `POLL_DEADLINE_APPROACHING` once per decision.
+  2. **Auto-Close Expired Polls**: Scans active decisions where `deadline < now()`. Transitions status to `COMPLETED` and emits `DECISION_CLOSED` once.
+
+---
+
+### 5. API Reference Catalog
+
+Base Path: `/api/v1/notifications`
+
+| HTTP Method | Path | Auth Required | Description |
+|---|---|:---:|---|
+| `GET` | `/api/v1/notifications` | Yes | Retrieve paginated notifications for current user (newest first) |
+| `GET` | `/api/v1/notifications/unread` | Yes | Retrieve only unread paginated notifications |
+| `GET` | `/api/v1/notifications/unread/count` | Yes | Retrieve total count of unread notifications |
+| `PUT` | `/api/v1/notifications/{notificationId}/read` | Yes | Mark a specific notification as read (recipient only) |
+| `PUT` | `/api/v1/notifications/read-all` | Yes | Mark all notifications as read for current user |
+| `DELETE` | `/api/v1/notifications/{notificationId}` | Yes | Delete a specific notification (recipient only) |
+
+---
+
+### 6. Sample Payloads
+
+#### Notification Response DTO
+```json
+{
+  "success": true,
+  "message": "Notifications retrieved successfully",
+  "data": {
+    "content": [
+      {
+        "id": 1,
+        "userId": 541,
+        "type": "COMMENT_RECEIVED",
+        "message": "Bob Miller commented on your decision: 'Adopt Event-Driven Architecture'",
+        "isRead": false,
+        "referenceId": 233,
+        "createdAt": "2026-11-24T18:45:00"
+      }
+    ],
+    "page": 0,
+    "size": 10,
+    "totalElements": 1,
+    "totalPages": 1,
+    "last": true
+  },
+  "timestamp": "2026-11-24T18:45:00"
+}
+```
+
+#### Unread Count Response DTO
+```json
+{
+  "success": true,
+  "message": "Unread count retrieved successfully",
+  "data": {
+    "unreadCount": 3
+  },
+  "timestamp": "2026-11-24T18:45:05"
+}
+```
+
+---
+
+## 10. Milestone 3, Phase 4: Moderation System
+
+DecisionHub provides comprehensive content reporting, community-level moderation workflows, member restriction controls, and persistent moderation audit trails.
+
+### 1. Data Model & Architecture
+
+```mermaid
+erDiagram
+    USERS ||--o{ REPORTS : "submits"
+    DECISIONS ||--o{ REPORTS : "targets"
+    COMMENTS ||--o{ REPORTS : "targets (optional)"
+    FEEDBACKS ||--o{ REPORTS : "targets (optional)"
+    USERS ||--o{ REPORTS : "reviews"
+    USERS ||--o{ MODERATION_HISTORY : "performs"
+    COMMUNITIES ||--o{ MODERATION_HISTORY : "governs"
+
+    REPORTS {
+        bigint id PK
+        bigint user_id FK "fk_reports_user"
+        bigint decision_id FK "fk_reports_decision"
+        bigint comment_id FK "fk_reports_comment"
+        bigint feedback_id FK "fk_reports_feedback"
+        varchar content_type "DECISION, COMMENT, FEEDBACK"
+        bigint content_id
+        varchar report_type "ReportType enum"
+        text description
+        varchar status "ReportStatus enum"
+        bigint reviewed_by_id FK "fk_reports_reviewed_by"
+        datetime reviewed_at
+        varchar resolution_notes
+        varchar action_taken
+        datetime created_at
+        datetime updated_at
+    }
+
+    MODERATION_HISTORY {
+        bigint id PK
+        bigint moderator_id FK "fk_mod_history_moderator"
+        bigint community_id FK "fk_mod_history_community"
+        bigint target_user_id FK "fk_mod_history_target_user"
+        varchar content_type
+        bigint content_id
+        varchar action "MODERATE_COMMENT, RESTRICT_MEMBER, etc."
+        text reason
+        bigint report_id FK "fk_mod_history_report"
+        datetime created_at
+    }
+```
+
+- **Report Reasons (`ReportType`)**: `SPAM`, `HARASSMENT`, `INAPPROPRIATE_CONTENT`, `MISINFORMATION`, `ABUSE`, `OTHER`.
+- **Report Lifecycle (`ReportStatus`)**: `PENDING` &rarr; `UNDER_REVIEW` &rarr; `RESOLVED` / `REJECTED` / `DISMISSED`.
+- **Member Moderation Status**: `ACTIVE`, `RESTRICTED`, `BANNED`.
+
+---
+
+### 2. Permissions & Access Policy
+
+| Action | Ordinary User | Content Author | Community Moderator | Community Owner | Global Admin (`ROLE_ADMIN`) |
+|---|:---:|:---:|:---:|:---:|:---:|
+| **Submit Report** | Yes | Yes | Yes | Yes | Yes |
+| **View My Reports** | **Yes (own only)** | **Yes (own only)** | Yes | Yes | Yes |
+| **View Community Reports** | No | No | **Yes (in community)** | **Yes (in community)** | **Yes (globally)** |
+| **Update Report Status** | No | No | **Yes** | **Yes** | **Yes** |
+| **Resolve Report** | No | No | **Yes** | **Yes** | **Yes** |
+| **Moderate Comment / Feedback** | No | No | **Yes** | **Yes** | **Yes** |
+| **Restrict / Restore Member** | No | No | **Yes (not owner)** | **Yes (not self)** | **Yes** |
+
+---
+
+### 3. API Reference Catalog
+
+Base Path: `/api/v1`
+
+| HTTP Method | Path | Auth Required | Description |
+|---|---|:---:|---|
+| `POST` | `/api/v1/reports` | Yes | Submit moderation report against decision, comment, or feedback |
+| `GET` | `/api/v1/reports/my` | Yes | Retrieve reports filed by the authenticated user |
+| `GET` | `/api/v1/communities/{communityId}/reports` | Yes | Retrieve reports for community (moderators/owners/admins) |
+| `GET` | `/api/v1/reports/{reportId}` | Yes | Retrieve single report details (reporter or authorized moderator) |
+| `PUT` | `/api/v1/reports/{reportId}/status` | Yes | Update report review status (UNDER_REVIEW, REJECTED, etc.) |
+| `POST` | `/api/v1/reports/{reportId}/resolve` | Yes | Resolve report with outcome action (REMOVE_CONTENT, DISMISS, etc.) |
+| `PUT` | `/api/v1/comments/{commentId}/moderation` | Yes | Directly moderate/hide inappropriate comment |
+| `PUT` | `/api/v1/feedback/{feedbackId}/moderation` | Yes | Directly moderate/hide inappropriate feedback |
+| `POST` | `/api/v1/communities/{communityId}/members/{userId}/restrict` | Yes | Restrict community member from participating |
+| `POST` | `/api/v1/communities/{communityId}/members/{userId}/restore` | Yes | Restore restricted member to active status |
+
+---
+
+### 4. Sample Payloads
+
+#### Submit Report Request
+```json
+{
+  "contentType": "COMMENT",
+  "contentId": 14,
+  "reason": "INAPPROPRIATE_CONTENT",
+  "description": "Comment contains inflammatory and offensive remarks."
+}
+```
+
+#### Report Response DTO
+```json
+{
+  "success": true,
+  "message": "Report submitted successfully",
+  "data": {
+    "id": 1,
+    "reporterId": 541,
+    "reporterName": "Alice Johnson",
+    "decisionId": 233,
+    "communityId": 5,
+    "contentType": "COMMENT",
+    "contentId": 14,
+    "reason": "INAPPROPRIATE_CONTENT",
+    "description": "Comment contains inflammatory and offensive remarks.",
+    "status": "PENDING",
+    "reviewedById": null,
+    "reviewedByName": null,
+    "reviewedAt": null,
+    "resolutionNotes": null,
+    "actionTaken": null,
+    "createdAt": "2026-11-24T18:50:00"
+  },
+  "timestamp": "2026-11-24T18:50:00"
+}
+```
+
+#### Resolve Report Request
+```json
+{
+  "action": "REMOVE_CONTENT",
+  "resolutionNotes": "Comment violates code of conduct; removed from discussion thread."
+}
+```
+
+
+
+
+
+
+---
+
+## 11. Milestone 3, Phase 5: Analytics APIs
+
+### 1. Overview
+The Analytics Engine provides high-performance, real-time read-only analytical aggregations across the DecisionHub platform. It supports system overviews, decision categorization distributions, voting participation rates, community member activity, engagement levels (discussions & feedback), chronological trends, and granular decision-level voting breakdowns.
+
+### 2. Architecture & Design Highlights
+- **Role-Based Privacy**: Global registered user counts (`totalUsers`) are only exposed to platform administrators (`ROLE_ADMIN`); regular users receive `null` to prevent platform-wide intelligence exposure.
+- **Access Control on Private Data**: Decision detail analytics and voting metrics for private decisions or community-scoped decisions enforce strict access verification (creator, admin, or active community member).
+- **Zero-Division & Precision Safety**: All percentage and ratio calculations guard against zero denominators and round safely to 2 decimal places using `BigDecimal` rounding (`HALF_UP`).
+- **Efficient Aggregations**: Uses native JPA JPQL aggregate queries (`COUNT`, `GROUP BY`, `SUM`, `AVG`) rather than in-memory dataset iteration to maximize performance.
+- **Time-Series Metric Aggregation**: Trends are grouped by calendar date using database functions and sorted chronologically via `TreeMap`.
+
+---
+
+### 3. Endpoints Summary
+
+| HTTP Method | Endpoint | Auth Required | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/analytics/overview` | Yes | High-level system/user metrics (total decisions, active, closed, communities, ballots, comments, feedback). `totalUsers` returned for Admin only. |
+| `GET` | `/api/v1/analytics/decisions` | Yes | Decision distribution across statuses, categories, and visibility levels. |
+| `GET` | `/api/v1/analytics/voting` | Yes | Platform-wide voting metrics (or filtered by `decisionId`), including poll type distribution and option vote shares. |
+| `GET` | `/api/v1/analytics/communities` | Yes | Community statistics, member status/role breakdowns, and top active communities. |
+| `GET` | `/api/v1/analytics/engagement` | Yes | Platform discussion metrics (top-level comments vs replies), feedback counts, and top 5 most discussed decisions. |
+| `GET` | `/api/v1/analytics/trends?period=daily` | Yes | Daily time-series activity points for decisions, ballots, comments, and feedback. |
+| `GET` | `/api/v1/analytics/decisions/{decisionId}` | Yes | In-depth analytics for a single decision: total votes, unique voters, option breakdown with percentages and average ratings. |
+
+---
+
+### 4. Sample Payloads
+
+#### Analytics Overview Response DTO
+```json
+{
+  "success": true,
+  "message": "Analytics overview retrieved successfully",
+  "data": {
+    "totalDecisions": 25,
+    "activeDecisions": 18,
+    "closedDecisions": 7,
+    "totalCommunities": 6,
+    "totalUsers": 42,
+    "totalBallots": 150,
+    "totalComments": 85,
+    "totalFeedback": 34
+  },
+  "timestamp": "2026-11-24T19:15:00"
+}
+```
+
+#### Decision Detail Analytics Response DTO
+```json
+{
+  "success": true,
+  "message": "Decision detail analytics retrieved successfully",
+  "data": {
+    "decisionId": 233,
+    "title": "Adopt Architecture Strategy for Cloud Migration",
+    "status": "ACTIVE",
+    "pollType": "SINGLE_CHOICE",
+    "totalBallots": 40,
+    "totalSelections": 40,
+    "options": [
+      {
+        "optionId": 501,
+        "optionTitle": "Kubernetes Microservices",
+        "voteCount": 26,
+        "votePercentage": 65.0,
+        "averageRating": null
+      },
+      {
+        "optionId": 502,
+        "optionTitle": "Serverless Functions",
+        "voteCount": 14,
+        "votePercentage": 35.0,
+        "averageRating": null
+      }
+    ]
+  },
+  "timestamp": "2026-11-24T19:15:00"
+}
+```
