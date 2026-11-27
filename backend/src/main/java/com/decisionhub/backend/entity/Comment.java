@@ -7,6 +7,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
+
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
@@ -65,12 +66,12 @@ public class Comment extends BaseEntity {
     @Builder.Default
     private boolean deleted = false;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(
-        name = "parent_comment_id",
-        foreignKey = @ForeignKey(name = "fk_comments_parent")
-    )
-    private Comment parentComment;
+   @ManyToOne(fetch = FetchType.LAZY)
+@JoinColumn(
+    name = "parent_comment_id",
+    referencedColumnName = "id"
+)
+private Comment parentComment;
 
     @OneToMany(mappedBy = "parentComment", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
