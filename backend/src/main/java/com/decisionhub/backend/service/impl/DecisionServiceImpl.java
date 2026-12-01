@@ -33,6 +33,18 @@ import com.decisionhub.backend.repository.ComparisonCriteriaRepository;
 import java.util.Map;
 import java.util.HashMap;
 import com.decisionhub.backend.dto.ComparisonCriteriaResponse;
+import com.decisionhub.backend.repository.ReportRepository;
+import com.decisionhub.backend.repository.DiscussionCommentRepository;
+import com.decisionhub.backend.repository.DiscussionLikeRepository;
+import com.decisionhub.backend.repository.DiscussionRepository;
+import com.decisionhub.backend.repository.FeedbackRepository;
+import com.decisionhub.backend.repository.BallotRepository;
+import com.decisionhub.backend.repository.OptionProsConsRepository;
+import com.decisionhub.backend.repository.OptionScoreRepository;
+import com.decisionhub.backend.repository.CommentRepository;
+import com.decisionhub.backend.entity.Comment;
+import com.decisionhub.backend.entity.Discussion;
+import com.decisionhub.backend.entity.DiscussionComment;
 
 import java.util.List;
 
@@ -46,6 +58,15 @@ public class DecisionServiceImpl implements DecisionService {
     private final VoteRepository voteRepository;
 private final BallotSelectionRepository ballotSelectionRepository;
 private final CommunityRepository communityRepository;
+private final ReportRepository reportRepository;
+private final DiscussionCommentRepository discussionCommentRepository;
+private final DiscussionLikeRepository discussionLikeRepository;
+private final DiscussionRepository discussionRepository;
+private final FeedbackRepository feedbackRepository;
+private final BallotRepository ballotRepository;
+private final OptionProsConsRepository optionProsConsRepository;
+private final OptionScoreRepository optionScoreRepository;
+private final CommentRepository commentRepository;
 
     public DecisionServiceImpl(
         DecisionRepository decisionRepository,
@@ -54,7 +75,16 @@ private final CommunityRepository communityRepository;
         ComparisonCriteriaRepository comparisonCriteriaRepository,
         VoteRepository voteRepository,
         BallotSelectionRepository ballotSelectionRepository,
-        CommunityRepository communityRepository) {
+        CommunityRepository communityRepository,
+        ReportRepository reportRepository,
+DiscussionCommentRepository discussionCommentRepository,
+DiscussionLikeRepository discussionLikeRepository,
+DiscussionRepository discussionRepository,
+FeedbackRepository feedbackRepository,
+BallotRepository ballotRepository,
+OptionProsConsRepository optionProsConsRepository,
+OptionScoreRepository optionScoreRepository,
+CommentRepository commentRepository) {
 
     this.decisionRepository = decisionRepository;
     this.userRepository = userRepository;
@@ -63,6 +93,15 @@ private final CommunityRepository communityRepository;
     this.voteRepository = voteRepository;
     this.ballotSelectionRepository = ballotSelectionRepository;
     this.communityRepository = communityRepository;
+    this.reportRepository = reportRepository;
+this.discussionCommentRepository = discussionCommentRepository;
+this.discussionLikeRepository = discussionLikeRepository;
+this.discussionRepository = discussionRepository;
+this.feedbackRepository = feedbackRepository;
+this.ballotRepository = ballotRepository;
+this.optionProsConsRepository = optionProsConsRepository;
+this.optionScoreRepository = optionScoreRepository;
+this.commentRepository = commentRepository;
 }
 
     // Helper: Find logged-in user
@@ -262,6 +301,7 @@ public DecisionResponse createDecision(
         String userEmail) {
 
     User creator = getUser(userEmail);
+    System.out.println("Received decision status: " + request.status());
 
     Community community = null;
 
@@ -276,7 +316,11 @@ public DecisionResponse createDecision(
             .description(request.description())
             .category(request.category())
             .visibility(request.visibility())
-            .status(DecisionStatus.ACTIVE)
+            .status(
+    request.status() == null
+        ? DecisionStatus.ACTIVE
+        : request.status()
+)
             .pollType(request.pollType())
             .communityPoll(Boolean.TRUE.equals(request.communityPoll()))
             .deadline(request.deadline())
@@ -285,8 +329,11 @@ public DecisionResponse createDecision(
             .build();
 
     Decision savedDecision = decisionRepository.save(decision);
+    System.out.println("Saved status in backend: " + savedDecision.getStatus());
 
     synchronizeCriteria(savedDecision, request.criteria());
+
+    synchronizeOptions(savedDecision, request.options());
 
     return mapToResponse(savedDecision);
 }
@@ -370,6 +417,9 @@ public List<DecisionResponse> getCommunityPolls() {
 }
         decision.setVisibility(request.visibility());
         decision.setPollType(request.pollType());
+        if (request.status() != null) {
+    decision.setStatus(request.status());
+}
         if (request.communityPoll() != null) {
     decision.setCommunityPoll(request.communityPoll());
 }
@@ -392,12 +442,59 @@ public void deleteDecision(Long decisionId, String userEmail) {
     Decision decision = getDecision(decisionId);
     User user = getUser(userEmail);
 
+    // Verify ownership before deleting anything
     checkOwnership(decision, user);
 
-    // Delete evaluation criteria linked to this decision first
+    // 1. Delete reports linked to this decision
+    reportRepository.deleteAllByDecisionIdForDecision(decisionId);
+
+    // 2. Delete decision comments and their replies
+    List<Comment> rootComments =
+            commentRepository.findByDecisionIdAndParentCommentIsNull(decisionId);
+    commentRepository.deleteAll(rootComments);
+
+    // 3. Delete discussions, likes, comments and replies
+    List<Discussion> discussions =
+            discussionRepository.findByDecisionId(decisionId);
+
+    for (Discussion discussion : discussions) {
+
+        discussionLikeRepository.deleteByDiscussionId(discussion.getId());
+
+        List<DiscussionComment> rootDiscussionComments =
+                discussionCommentRepository
+                        .findByDiscussionIdAndParentCommentIsNull(discussion.getId());
+
+        discussionCommentRepository.deleteAll(rootDiscussionComments);
+    }
+
+    discussionRepository.deleteAll(discussions);
+
+    // 4. Delete feedback
+    feedbackRepository.deleteByDecisionId(decisionId);
+
+    // 5. Delete ballot selections
+    ballotSelectionRepository.deleteByDecisionId(decisionId);
+
+    // 6. Delete votes
+    voteRepository.deleteByDecisionId(decisionId);
+
+    // 7. Delete option pros and cons
+    optionProsConsRepository.deleteByOptionDecisionId(decisionId);
+
+    // 8. Delete option scores
+    optionScoreRepository.deleteByOptionDecisionId(decisionId);
+
+    // 9. Delete ballots
+    ballotRepository.deleteByDecisionId(decisionId);
+
+    // 10. Delete options
+    optionRepository.deleteByDecisionId(decisionId);
+
+    // 11. Delete evaluation criteria
     comparisonCriteriaRepository.deleteByDecisionId(decisionId);
 
-    // Then delete the decision
+    // 12. Finally, delete the decision
     decisionRepository.delete(decision);
 }
     // API 9: Retrieve Evaluation Criteria

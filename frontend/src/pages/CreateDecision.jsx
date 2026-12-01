@@ -7,7 +7,6 @@ import { getAllCommunities } from '../services/communityService'
 import {
   createDecision,
   updateDecision,
-  addDecisionOption,
   getDecisionCriteria,
   getDecisionOptions,
 } from '../services/decisionService'
@@ -170,6 +169,7 @@ if (!form.pollType) {
   : null,
   visibility: form.visibility === 'Community' ? 'PUBLIC' : 'PRIVATE',
   pollType: form.pollType,
+  status: shouldPublish ? 'ACTIVE' : 'DRAFT',
   deadline: `${form.deadline}T23:59:00`,
 
   // Send evaluation criteria
@@ -193,16 +193,8 @@ if (!form.pollType) {
 if (editing?.id) {
   savedDecision = await updateDecision(editing.id, decisionData)
 } else {
+  
   savedDecision = await createDecision(decisionData)
-
-  // Add options separately for newly created decisions
-  for (const [index, option] of form.options.entries()) {
-    await addDecisionOption(savedDecision.id, {
-      title: option.title,
-      description: option.description || '',
-      displayOrder: index,
-    })
-  }
 }
 
     saveDecision({

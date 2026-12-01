@@ -16,4 +16,5 @@ public interface OptionScoreRepository
     List<OptionScore> findByOptionId(Long optionId);
 
     List<OptionScore> findByCriteriaId(Long criteriaId);
+    void deleteByOptionDecisionId(Long decisionId);
 }

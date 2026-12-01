@@ -9,4 +9,5 @@ public interface OptionProsConsRepository
         extends JpaRepository<OptionProsCons, Long> {
 
     List<OptionProsCons> findByOptionIdOrderByCreatedAtAsc(Long optionId);
+    void deleteByOptionDecisionId(Long decisionId);
 }

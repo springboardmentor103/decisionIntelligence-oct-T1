@@ -19,5 +19,6 @@ public interface BallotSelectionRepository extends JpaRepository<BallotSelection
     List<BallotSelection> findByDecisionId(Long decisionId);
 
     long countByOptionId(Long optionId);
+    void deleteByDecisionId(Long decisionId);
 }
 

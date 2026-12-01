@@ -62,3 +62,9 @@ export const getDecisionCriteria = async (decisionId) => {
   const response = await api.get(`/decisions/${decisionId}/criteria`)
   return response.data.data
 }
+export const getPollResults = async (decisionId) => {
+  const response = await api.get(
+    `/decisions/${decisionId}/poll/results`
+  )
+  return response.data
+}

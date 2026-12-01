@@ -14,10 +14,19 @@ export default function ProtectedRoute({ children, requiredRole }) {
   }
 
   const roles = user?.roles || [user?.role || 'user']
+ 
 
-  if (requiredRole && !roles.includes(requiredRole)) {
+  if (requiredRole) {
+  const allowedRoles = Array.isArray(requiredRole)
+    ? requiredRole
+    : [requiredRole]
+
+  const hasAccess = allowedRoles.some((role) => roles.includes(role))
+
+  if (!hasAccess) {
     return <Navigate to="/unauthorized" replace />
   }
+}
 
   return children ?? <Outlet />
 }

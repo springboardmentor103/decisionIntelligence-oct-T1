@@ -6,7 +6,6 @@ import PageHeading from '../components/PageHeading'
 import { useDecisions } from '../context/DecisionContext'
 import {
   getDecisionOptions,
-  getPollDetails,
   getVoteStatus,
   submitVote as submitVoteToBackend,
 } from '../services/decisionService'
@@ -27,27 +26,23 @@ export default function Vote() {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState('')
   const [backendOptions, setBackendOptions] = useState([])
-  const [pollDetails, setPollDetails] = useState(null)
+
   const [loading, setLoading] = useState(true)
   const [hasVoted, setHasVoted] = useState(false)
 
-  const pollType = (
-    pollDetails?.pollType || decision?.pollType || ''
-  ).toUpperCase()
+  const pollType = (decision?.pollType || '').toUpperCase()
 
   useEffect(() => {
     const loadPollData = async () => {
       try {
         setLoading(true)
 
-        const [options, poll, voteStatus] = await Promise.all([
+        const [options, voteStatus] = await Promise.all([
           getDecisionOptions(decisionId),
-          getPollDetails(decisionId),
           getVoteStatus(decisionId),
         ])
 
         setBackendOptions(options || [])
-        setPollDetails(poll)
         setHasVoted(voteStatus.hasVoted)
       } catch (error) {
         console.error('Failed to load poll data:', error)
@@ -56,7 +51,6 @@ export default function Vote() {
         setLoading(false)
       }
     }
-
     if (decisionId) {
       loadPollData()
     }

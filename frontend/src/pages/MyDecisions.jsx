@@ -70,18 +70,19 @@ removeDecision(decisionId)
         const decisionsWithOptions = await Promise.all(
           (myDecisions || []).map(async (decision) => {
             const options = await getDecisionOptions(decision.id)
+            console.log('Options for decision:', decision.id, options)
 
             return {
               ...decision,
               options: options || [],
               status:
-  decision.status === 'COMPLETED' ||
-  (decision.deadline && new Date(decision.deadline) < new Date())
-    ? 'Completed'
-    : decision.status === 'ACTIVE'
-      ? 'Active'
-      : decision.status === 'DRAFT'
-        ? 'Draft'
+  decision.status === 'DRAFT'
+    ? 'Draft'
+    : decision.status === 'COMPLETED' ||
+        (decision.deadline && new Date(decision.deadline) < new Date())
+      ? 'Completed'
+      : decision.status === 'ACTIVE'
+        ? 'Active'
         : decision.status,
             }
           })

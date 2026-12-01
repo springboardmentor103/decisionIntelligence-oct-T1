@@ -16,9 +16,6 @@ export default function CompareOptions() {
 const [resultsLoading, setResultsLoading] = useState(false)
 const [resultsError, setResultsError] = useState('')
 useEffect(() => {
-  setScores({})
-}, [selectedId])
-useEffect(() => {
   const loadResults = async () => {
     if (!decision || !Number.isInteger(Number(decision.id))) {
       setPollResults(null)
@@ -41,7 +38,7 @@ useEffect(() => {
   }
 
   loadResults()
-}, [decision?.id])
+}, [decision])
   
 
 
@@ -50,11 +47,17 @@ useEffect(() => {
     [decision],
   )
   const options = useMemo(() => decision?.options || [], [decision])
+  useEffect(() => {
+  console.log('Selected decision ID:', decision?.id)
+  console.log('Selected decision title:', decision?.title)
+  console.log('Options for this decision:', decision?.options)
+}, [decision])
   const getScore = useCallback((option, criterion) => {
     const stored = scores[`${option.title}:${criterion.name}`]
     return stored ?? option.scores?.[criterion.name] ?? 5
   }, [scores])
   const totals = useMemo(() => options.map((option) => ({
+    id: option.id,
     title: option.title,
     total: criteria.reduce((sum, criterion) => sum + getScore(option, criterion) * criterion.weight / 100, 0),
   })), [options, criteria, getScore])
@@ -79,7 +82,10 @@ useEffect(() => {
       {decision ? (
         <>
           <label className="decision-select-label">Decision
-            <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+            <select value={selectedId} onChange={(event) => {
+              setSelectedId(event.target.value)
+              setScores({})
+            }}>
               {decisions.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
           </label>
@@ -90,7 +96,7 @@ useEffect(() => {
                   <tr>
                     <th>Criterion</th>
                     <th>Weight %</th>
-                    {options.map((option) => <th className={option.title === winner ? 'winner-column' : ''} key={option.title}>{option.title}{option.title === winner ? <small>TOP SCORE</small> : null}</th>)}
+                    {options.map((option) => <th className={option.title === winner ? 'winner-column' : ''} key={option.id}>{option.title}{option.title === winner ? <small>TOP SCORE</small> : null}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -99,7 +105,7 @@ useEffect(() => {
                       <td>{criterion.name}</td>
                       <td>{criterion.weight}</td>
                       {options.map((option) => (
-                        <td className={option.title === winner ? 'winner-column' : ''} key={option.title}>
+                        <td className={option.title === winner ? 'winner-column' : ''} key={option.id}>
                           <label className="score-input"><span className="sr-only">{option.title} {criterion.name} score</span>
                             <input type="number" min="1" max="10" value={getScore(option, criterion)} onChange={(event) => updateScore(option, criterion, event.target.value)} />
                           </label>
@@ -168,7 +174,7 @@ useEffect(() => {
             <section className="panel-card">
               <h2>Weighted score comparison</h2>
               {totals.map((option) => (
-                <div className="score-bar-row" key={option.title}>
+                <div className="score-bar-row" key={option.id}>
                   <div><span>{option.title}</span><span>{option.total.toFixed(2)} / 10</span></div>
                   <div className="score-bar"><span style={{ width: `${option.total * 10}%` }} className={option.title === winner ? 'score-bar-winner' : ''} /></div>
                 </div>
@@ -180,7 +186,7 @@ useEffect(() => {
               {options.map((option) => {
                 const ranked = criteria.map((criterion) => ({ name: criterion.name, score: getScore(option, criterion) })).sort((a, b) => b.score - a.score)
                 return (
-                  <div className="strength-row" key={option.title}>
+                  <div className="strength-row" key={option.id}>
                     <strong>{option.title}</strong>
                     <p className="strength">↗ Strongest on {ranked[0]?.name} ({ranked[0]?.score}/10)</p>
                     <p className="weakness">↘ Weakest on {ranked.at(-1)?.name} ({ranked.at(-1)?.score}/10)</p>

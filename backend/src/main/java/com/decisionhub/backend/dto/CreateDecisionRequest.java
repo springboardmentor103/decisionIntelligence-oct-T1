@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import com.decisionhub.backend.entity.DecisionStatus;
 
 public record CreateDecisionRequest(
 
@@ -33,6 +34,7 @@ public record CreateDecisionRequest(
 
     @NotNull(message = "Poll type is required")
     PollType pollType,
+    DecisionStatus status,
 
     LocalDateTime deadline,
     Boolean communityPoll,
