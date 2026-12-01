@@ -15,5 +15,6 @@ public interface OptionRepository extends JpaRepository<Option, Long> {
     List<Option> findByDecisionId(Long decisionId);
 
     List<Option> findByDecisionIdOrderByDisplayOrderAsc(Long decisionId);
+    void deleteByDecisionId(Long decisionId);
 }
 

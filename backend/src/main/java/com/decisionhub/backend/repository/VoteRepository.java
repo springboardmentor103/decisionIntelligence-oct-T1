@@ -22,5 +22,6 @@ public interface VoteRepository extends JpaRepository<Vote, Long> {
     long countByOptionId(Long optionId);
 
     long countByDecisionId(Long decisionId);
+    void deleteByDecisionId(Long decisionId);
 }
 

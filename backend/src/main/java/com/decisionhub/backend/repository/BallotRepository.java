@@ -28,5 +28,6 @@ public interface BallotRepository extends JpaRepository<Ballot, Long> {
 
     @org.springframework.data.jpa.repository.Query("SELECT FUNCTION('DATE', b.createdAt), COUNT(b) FROM Ballot b GROUP BY FUNCTION('DATE', b.createdAt) ORDER BY FUNCTION('DATE', b.createdAt) ASC")
     List<Object[]> countBallotsDaily();
+    void deleteByDecisionId(Long decisionId);
 }
 

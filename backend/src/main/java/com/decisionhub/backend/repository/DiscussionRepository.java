@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
+import java.util.List;
 
 @Repository
 public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
@@ -25,4 +26,5 @@ public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
     long countByDecisionIdAndDeletedFalse(Long decisionId);
 
     long countByAuthorIdAndDeletedFalse(Long authorId);
+    List<Discussion> findByDecisionId(Long decisionId);
 }
