@@ -34,7 +34,6 @@ import Features from "./pages/Features.jsx";
 import Feedback from './pages/Feedback'
 import Moderation from './pages/Moderation'
 import Reports from './pages/Reports'
-import { isDemoMode } from './services/api'
 import './FeatureModules.css'
 
 const Analytics = lazy(() => import('./pages/Analytics'))
@@ -72,22 +71,21 @@ function App() {
           <Route path="/feedback" element={<Feedback />} />
           <Route path="/analytics" element={<Suspense fallback={<p className="page-block">Loading analytics…</p>}><Analytics /></Suspense>} />
           <Route path="/reports" element={<Reports />} />
+          <Route path="/community-reports/:communityId" element={<Reports />} />
           <Route path="dashboard-about" element={<About />} />
           
   
           <Route path="/profile" element={<Profile />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/decision/:decisionId" element={<DecisionDetails />} />
-          <Route
-            path="/moderation"
-            element={
-              isDemoMode ? <Moderation /> : (
-                <ProtectedRoute requiredRole="moderator">
-                  <Moderation />
-                </ProtectedRoute>
-              )
-            }
-          />
+         <Route
+  path="/moderation"
+  element={
+    <ProtectedRoute requiredRole={['admin', 'moderator']}>
+      <Moderation />
+    </ProtectedRoute>
+  }
+/>
           <Route
             path="/admin"
             element={

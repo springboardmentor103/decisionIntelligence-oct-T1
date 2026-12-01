@@ -424,9 +424,10 @@ useEffect(() => {
           visibility:
             decision.visibility === 'PUBLIC' ? 'Community' : 'Private',
           status:
-  new Date(decision.deadline) < new Date()
-    ? 'Completed'
-    : decision.status === 'COMPLETED'
+  decision.status === 'DRAFT'
+    ? 'Draft'
+    : decision.status === 'COMPLETED' ||
+        (decision.deadline && new Date(decision.deadline) < new Date())
       ? 'Completed'
       : decision.status === 'ACTIVE'
         ? 'Active'
@@ -631,6 +632,22 @@ const removeDecision = useCallback((decisionId) => {
   const createPoll = useCallback((poll) => {
     setPolls((current) => [poll, ...current])
   }, [])
+  const updatePollVotes = useCallback((pollId, options) => {
+  const updatedVotes = Object.fromEntries(
+    options.map((option) => [
+      option.title,
+      option.voteCount || 0,
+    ])
+  )
+
+  setPolls((current) =>
+    current.map((poll) =>
+      String(poll.id) === String(pollId)
+        ? { ...poll, votes: updatedVotes }
+        : poll
+    )
+  )
+}, [])
   const deletePoll = useCallback(async (pollId) => {
   await deleteDecision(pollId)
 
@@ -709,6 +726,7 @@ const removeDecision = useCallback((decisionId) => {
       decisions,
       posts,
       polls,
+    updatePollVotes,
       communities,
       joinedCommunities,
       notifications,
@@ -726,7 +744,7 @@ const removeDecision = useCallback((decisionId) => {
       addReply,
       markAllRead,
     }),
-    [decisions, posts, polls, communities, removeDecision, joinedCommunities, notifications, votes, activityEvents, saveDecision, castVote, createPoll, deletePoll, castPollVote, joinCommunity, toggleLike, addPost, addReply, markAllRead],
+    [decisions, posts, polls,updatePollVotes, communities, removeDecision, joinedCommunities, notifications, votes, activityEvents, saveDecision, castVote, createPoll, deletePoll, castPollVote, joinCommunity, toggleLike, addPost, addReply, markAllRead],
   )
 
   return <DecisionContext.Provider value={value}>{children}</DecisionContext.Provider>

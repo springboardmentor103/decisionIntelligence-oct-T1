@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   BarElement,
   CategoryScale,
@@ -13,6 +13,7 @@ import PageHeading from '../components/PageHeading'
 import { useDecisions } from '../context/DecisionContext'
 import { useFeatures } from '../context/FeatureContext'
 import { isDemoMode } from '../services/api'
+import { getPollResults } from '../services/decisionService'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend)
 
@@ -25,19 +26,53 @@ const demoMetrics = {
 
 export default function Analytics() {
   const { decisions, polls, communities, activityEvents } = useDecisions()
+  const [voteResults, setVoteResults] = useState({})
+  const publishedDecisions = decisions.filter(
+  (decision) => decision.status !== 'Draft' && decision.status !== 'DRAFT'
+)
+useEffect(() => {
+  const fetchResults = async () => {
+    const results = await Promise.all(
+      publishedDecisions
+        .filter((decision) => decision.id)
+        .map(async (decision) => {
+          try {
+            const response = await getPollResults(decision.id)
+            return [decision.id, response]
+          } catch {
+            return [decision.id, null]
+          }
+        })
+    )
+
+    setVoteResults(Object.fromEntries(results))
+  }
+
+  fetchResults()
+}, [publishedDecisions])
   const { discussions, feedback } = useFeatures()
   const useDemoSamples = isDemoMode && decisions.length === 0 && polls.length === 0
-  const voteTotal = decisions.reduce((sum, decision) => sum + Number(decision.votes || decision.participants || 0), 0)
-    + polls.reduce((sum, poll) => sum + Object.values(poll.votes || {}).reduce((count, value) => count + Number(value || 0), 0), 0)
+  const voteTotal = Object.values(voteResults).reduce(
+  (sum, result) => sum + Number(result?.totalBallots || 0),
+  0
+) + polls.reduce(
+  (sum, poll) => sum + Object.values(poll.votes || {}).reduce(
+    (count, value) => count + Number(value || 0),
+    0
+  ),
+  0
+)
+  console.log('Analytics decisions:', publishedDecisions)
   const stats = [
-    { label: 'Total decisions', value: useDemoSamples ? demoMetrics.decisions : decisions.length, icon: Activity },
+    { label: 'Total decisions', value: useDemoSamples ? demoMetrics.decisions : publishedDecisions.length, icon: Activity },
     { label: 'Total polls', value: useDemoSamples ? demoMetrics.polls : polls.length, icon: Vote },
     { label: 'Total votes', value: useDemoSamples ? demoMetrics.votes : voteTotal, icon: CircleCheck },
     { label: 'Active communities', value: useDemoSamples ? demoMetrics.communities : communities.length, icon: UsersRound },
   ]
 
   const categoryData = useMemo(() => {
-    const categories = decisions.reduce((counts, decision) => {
+    const categories = publishedDecisions.reduce((counts, decision) => {
+      
       const category = decision.category || 'Other'
       counts[category] = (counts[category] || 0) + 1
       return counts
@@ -46,7 +81,7 @@ export default function Analytics() {
       return { labels: ['Technology', 'Campus', 'Career', 'Travel', 'Finance'], values: [2, 1, 1, 1, 1] }
     }
     return { labels: Object.keys(categories), values: Object.values(categories) }
-  }, [decisions, useDemoSamples])
+  }, [publishedDecisions, useDemoSamples])
 
   const participationData = useMemo(() => {
     const sources = [

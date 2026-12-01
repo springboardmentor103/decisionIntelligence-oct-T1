@@ -39,6 +39,10 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.decisionhub.backend.repository.DiscussionRepository;
+import com.decisionhub.backend.entity.Discussion;
+import com.decisionhub.backend.entity.DiscussionComment;
+import com.decisionhub.backend.repository.DiscussionCommentRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -53,7 +57,9 @@ public class ReportServiceImpl implements ReportService {
     private final ReportRepository reportRepository;
     private final DecisionRepository decisionRepository;
     private final CommentRepository commentRepository;
+    private final DiscussionCommentRepository discussionCommentRepository;
     private final FeedbackRepository feedbackRepository;
+    private final DiscussionRepository discussionRepository;
     private final CommunityRepository communityRepository;
     private final CommunityMemberRepository communityMemberRepository;
     private final UserRepository userRepository;
@@ -63,7 +69,9 @@ public class ReportServiceImpl implements ReportService {
     public ReportServiceImpl(
             ReportRepository reportRepository,
             DecisionRepository decisionRepository,
-            CommentRepository commentRepository,
+DiscussionRepository discussionRepository,
+CommentRepository commentRepository,
+DiscussionCommentRepository discussionCommentRepository,
             FeedbackRepository feedbackRepository,
             CommunityRepository communityRepository,
             CommunityMemberRepository communityMemberRepository,
@@ -72,7 +80,9 @@ public class ReportServiceImpl implements ReportService {
             NotificationService notificationService) {
         this.reportRepository = reportRepository;
         this.decisionRepository = decisionRepository;
+        this.discussionRepository = discussionRepository;
         this.commentRepository = commentRepository;
+        this.discussionCommentRepository = discussionCommentRepository;
         this.feedbackRepository = feedbackRepository;
         this.communityRepository = communityRepository;
         this.communityMemberRepository = communityMemberRepository;
@@ -88,14 +98,28 @@ public class ReportServiceImpl implements ReportService {
 
         Decision decision;
         Comment comment = null;
+        DiscussionComment reportDiscussionComment = null;
         Feedback feedback = null;
+        Discussion discussion = null;
 
         switch (targetType) {
-            case "COMMENT" -> {
-                comment = commentRepository.findById(request.contentId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Comment", "id", request.contentId()));
-                decision = comment.getDecision();
-            }
+           case "COMMENT" -> {
+    DiscussionComment discussionComment = discussionCommentRepository.findById(request.contentId())
+            .orElse(null);
+
+    if (discussionComment != null) {
+        if (discussionComment.isDeleted()) {
+            throw new ResourceNotFoundException("Comment", "id", request.contentId());
+        }
+
+        reportDiscussionComment = discussionComment;
+        decision = discussionComment.getDiscussion().getDecision();
+    } else {
+        comment = commentRepository.findById(request.contentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Comment", "id", request.contentId()));
+        decision = comment.getDecision();
+    }
+}
             case "FEEDBACK" -> {
                 feedback = feedbackRepository.findById(request.contentId())
                         .orElseThrow(() -> new ResourceNotFoundException("Feedback", "id", request.contentId()));
@@ -105,6 +129,18 @@ public class ReportServiceImpl implements ReportService {
                 decision = decisionRepository.findById(request.contentId())
                         .orElseThrow(() -> new ResourceNotFoundException("Decision", "id", request.contentId()));
             }
+            case "DISCUSSION" -> {
+    discussion = discussionRepository.findById(request.contentId())
+            .orElseThrow(() -> new ResourceNotFoundException(
+                    "Discussion", "id", request.contentId()));
+
+    if (discussion.isDeleted()) {
+        throw new ResourceNotFoundException(
+                "Discussion", "id", request.contentId());
+    }
+
+    decision = discussion.getDecision();
+}
             default -> throw new BadRequestException("Invalid contentType: " + request.contentType() + ". Supported: DECISION, COMMENT, FEEDBACK");
         }
 
@@ -126,7 +162,9 @@ public class ReportServiceImpl implements ReportService {
                 .contentType(targetType)
                 .contentId(request.contentId())
                 .comment(comment)
+                .discussionComment(reportDiscussionComment)
                 .feedback(feedback)
+                .discussion(discussion)
                 .reportType(request.reason())
                 .description(request.description())
                 .status(ReportStatus.PENDING)
@@ -188,6 +226,7 @@ public class ReportServiceImpl implements ReportService {
     public ReportResponseDto getReportById(Long reportId, String userEmail) {
         User user = getAuthenticatedUser(userEmail);
         Report report = findReportOrThrow(reportId);
+       
 
         boolean isReporter = report.getUser().getId().equals(user.getId());
         boolean isGlobalAdmin = user.getRole() == UserRole.ROLE_ADMIN;
@@ -224,6 +263,7 @@ public class ReportServiceImpl implements ReportService {
     public ReportResponseDto resolveReport(Long reportId, ResolveReportRequest request, String userEmail) {
         User user = getAuthenticatedUser(userEmail);
         Report report = findReportOrThrow(reportId);
+        
 
         validateModeratorAccess(report.getDecision().getCommunity(), user);
 
@@ -235,36 +275,58 @@ public class ReportServiceImpl implements ReportService {
                 report.setStatus(ReportStatus.DISMISSED);
                 report.setActionTaken("DISMISS");
             }
-            case "REMOVE_CONTENT" -> {
-                if (report.getComment() != null) {
-                    Comment comment = report.getComment();
-                    targetUser = comment.getUser();
-                    comment.setDeleted(true);
-                    comment.setContent("[This comment has been removed by moderator]");
-                    commentRepository.save(comment);
-                } else if (report.getFeedback() != null) {
-                    Feedback feedback = report.getFeedback();
-                    targetUser = feedback.getAuthor();
-                    feedback.setDeleted(true);
-                    feedback.setContent("[This feedback has been removed by moderator]");
-                    feedbackRepository.save(feedback);
-                } else if (report.getDecision() != null) {
-                    Decision decision = report.getDecision();
-                    targetUser = decision.getCreator();
-                    decision.setStatus(DecisionStatus.CLOSED);
-                    decisionRepository.save(decision);
-                }
-                report.setStatus(ReportStatus.RESOLVED);
-                report.setActionTaken("REMOVE_CONTENT");
+           case "REMOVE_CONTENT" -> {
+    if (report.getDiscussion() != null) {
+        Discussion discussion = report.getDiscussion();
+        targetUser = discussion.getAuthor();
+        discussion.setDeleted(true);
+        discussion.setBody("[This discussion has been removed by moderator]");
+        discussionRepository.save(discussion);
+
+    } else if (report.getDiscussionComment() != null) {
+    DiscussionComment comment = report.getDiscussionComment();
+    targetUser = comment.getUser();
+    comment.setDeleted(true);
+    comment.setContent("[This comment has been removed by moderator]");
+    discussionCommentRepository.save(comment);
+
+} else if (report.getComment() != null) {
+    Comment comment = report.getComment();
+    targetUser = comment.getUser();
+    comment.setDeleted(true);
+    comment.setContent("[This comment has been removed by moderator]");
+    commentRepository.save(comment);
+
+    } else if (report.getFeedback() != null) {
+        Feedback feedback = report.getFeedback();
+        targetUser = feedback.getAuthor();
+        feedback.setDeleted(true);
+        feedback.setContent("[This feedback has been removed by moderator]");
+        feedbackRepository.save(feedback);
+
+    } else if (report.getDecision() != null) {
+        Decision decision = report.getDecision();
+        targetUser = decision.getCreator();
+        decision.setStatus(DecisionStatus.CLOSED);
+        decisionRepository.save(decision);
+    }
+
+    report.setStatus(ReportStatus.RESOLVED);
+    report.setActionTaken("REMOVE_CONTENT");
+
             }
             case "RESTRICT_MEMBER" -> {
                 if (report.getDecision() != null && report.getDecision().getCommunity() != null) {
                     Community community = report.getDecision().getCommunity();
-                    if (report.getComment() != null) {
-                        targetUser = report.getComment().getUser();
-                    } else if (report.getFeedback() != null) {
-                        targetUser = report.getFeedback().getAuthor();
-                    }
+                    if (report.getDiscussion() != null) {
+    targetUser = report.getDiscussion().getAuthor();
+} else if (report.getDiscussionComment() != null) {
+    targetUser = report.getDiscussionComment().getUser();
+} else if (report.getComment() != null) {
+    targetUser = report.getComment().getUser();
+} else if (report.getFeedback() != null) {
+    targetUser = report.getFeedback().getAuthor();
+}
 
                     if (targetUser != null) {
                         if (community.getCreator().getId().equals(targetUser.getId())) {
@@ -339,6 +401,7 @@ public class ReportServiceImpl implements ReportService {
     }
 
     private void validateModeratorAccess(Community community, User user) {
+        
         boolean isGlobalAdmin = user.getRole() == UserRole.ROLE_ADMIN;
         if (isGlobalAdmin) {
             return;

@@ -14,7 +14,14 @@ const typeIcons = {
 }
 
 export default function Notifications() {
-  const { notifications, markNotificationRead, markAllNotificationsRead } = useFeatures()
+  const {
+  notifications,
+  markNotificationRead,
+  markAllNotificationsRead,
+  notificationsLoading,
+  notificationsError,
+  unreadNotificationCount,
+} = useFeatures()
   const [filter, setFilter] = useState('All')
   const shown = notifications.filter((notification) => filter === 'All' || notification.unread)
 
@@ -25,7 +32,17 @@ export default function Notifications() {
         description="Updates about discussions, feedback, polls, and reports."
         actions={<button type="button" className="button button--outline" onClick={markAllNotificationsRead}>Mark all as read</button>}
       />
-      <p className="feature-demo-note">Demo workspace: notifications are stored in this browser.</p>
+      {notificationsLoading && (
+  <p className="feature-demo-note">Loading notifications...</p>
+)}
+
+{notificationsError && (
+  <p className="error-message" role="alert">{notificationsError}</p>
+)}
+
+<p className="feature-demo-note">
+  {unreadNotificationCount} unread notifications
+</p>
       <div className="sort-tabs notification-tabs">
         {['All', 'Unread'].map((item) => <button type="button" key={item} className={`filter-pill ${filter === item ? 'active' : ''}`} onClick={() => setFilter(item)}>{item}</button>)}
       </div>
@@ -45,7 +62,11 @@ export default function Notifications() {
             </Link>
           )
         })}
-        {shown.length === 0 ? <div className="panel-card empty-state"><p>You’re all caught up.</p></div> : null}
+        {!notificationsLoading && !notificationsError && shown.length === 0 ? (
+  <div className="panel-card empty-state">
+    <p>You’re all caught up.</p>
+  </div>
+) : null}
       </div>
     </div>
   )

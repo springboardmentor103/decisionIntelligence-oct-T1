@@ -262,6 +262,7 @@ public DecisionResponse createDecision(
         String userEmail) {
 
     User creator = getUser(userEmail);
+    System.out.println("Received decision status: " + request.status());
 
     Community community = null;
 
@@ -276,7 +277,11 @@ public DecisionResponse createDecision(
             .description(request.description())
             .category(request.category())
             .visibility(request.visibility())
-            .status(DecisionStatus.ACTIVE)
+            .status(
+    request.status() == null
+        ? DecisionStatus.ACTIVE
+        : request.status()
+)
             .pollType(request.pollType())
             .communityPoll(Boolean.TRUE.equals(request.communityPoll()))
             .deadline(request.deadline())
@@ -285,6 +290,7 @@ public DecisionResponse createDecision(
             .build();
 
     Decision savedDecision = decisionRepository.save(decision);
+    System.out.println("Saved status in backend: " + savedDecision.getStatus());
 
     synchronizeCriteria(savedDecision, request.criteria());
 
@@ -372,6 +378,9 @@ public List<DecisionResponse> getCommunityPolls() {
 }
         decision.setVisibility(request.visibility());
         decision.setPollType(request.pollType());
+        if (request.status() != null) {
+    decision.setStatus(request.status());
+}
         if (request.communityPoll() != null) {
     decision.setCommunityPoll(request.communityPoll());
 }

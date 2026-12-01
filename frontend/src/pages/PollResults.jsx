@@ -1,6 +1,12 @@
 import { ArrowLeft, CheckCircle2, Vote } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { getCommunityPolls, getPollDetails } from '../services/decisionService'
+import {
+  getCommunityPolls,
+  getPollDetails,
+  getDecisionOptions,
+  getVoteStatus,
+  submitVote as submitVoteToBackend,
+} from '../services/decisionService'
 import { Link, useParams } from 'react-router-dom'
 import PageHeading from '../components/PageHeading'
 import { useDecisions } from '../context/DecisionContext'
@@ -10,6 +16,9 @@ export default function PollResults() {
   const { polls, votes, castPollVote } = useDecisions()
   const [backendPoll, setBackendPoll] = useState(null)
 const [loading, setLoading] = useState(true)
+const [backendOptions, setBackendOptions] = useState([])
+const [hasVoted, setHasVoted] = useState(false)
+const [submitting, setSubmitting] = useState(false)
 
 useEffect(() => {
   let cancelled = false
@@ -26,10 +35,23 @@ console.log('Matching decision:', decision)
 console.log('Backend creator ID:', decision?.creatorId)
       if (!decision) return
 
-      const response = await getPollDetails(decision.id)
+const [options, voteStatus] = await Promise.all([
+  getDecisionOptions(decision.id),
+  getVoteStatus(decision.id),
+])
+
+if (!cancelled) {
+  setBackendOptions(options || [])
+  setHasVoted(voteStatus.hasVoted)
+}
+
+const response = await getPollDetails(decision.id)
       const details = response?.data?.data ?? response?.data ?? response
 
-      const options = details?.options || []
+      const resultOptions = details?.options || []
+      console.log('Updated poll details:', updatedDetails)
+console.log('Updated option counts:', resultOptions)
+console.log('Updated voting status:', hasVoted)
 
       if (!cancelled) {
         setBackendPoll({
@@ -37,13 +59,10 @@ console.log('Backend creator ID:', decision?.creatorId)
           title: decision.title,
           description: decision.description || '',
           creatorId: decision.creatorId,
-          options: options.map((option) => option.title),
-          votes: Object.fromEntries(
-            options.map((option) => [
-              option.title,
-              option.voteCount || 0,
-            ])
-          ),
+          options: resultOptions.map((option) => option.title),
+votes: Object.fromEntries(
+  resultOptions.map((option) => [option.title, option.voteCount || 0])
+),
           closesAt: (details?.deadline || decision.deadline || '').slice(0, 10),
           creator: decision.creatorName || 'Community Member',
         })
@@ -62,7 +81,7 @@ console.log('Backend creator ID:', decision?.creatorId)
   }
 }, [pollId])
   const poll =
-  polls.find((item) => String(item.id) === String(pollId)) || backendPoll
+  backendPoll || polls.find((item) => String(item.id) === String(pollId))
   const [selected, setSelected] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState('')
@@ -85,24 +104,68 @@ if (!poll) {
 }
 
   const totalVotes = Object.values(poll.votes).reduce((sum, count) => sum + count, 0)
-  const existingVote = votes[`poll:${poll.id}`]
+  const existingVote = hasVoted
   const isOpen = poll.closesAt >= new Date().toISOString().slice(0, 10)
-  const submitVote = () => {
-    if (!confirming) {
-      if (!selected) {
-        setError('Choose an option before continuing.')
-        return
-      }
-      setConfirming(true)
-      setError('')
+   const submitVote = async () => {
+  if (!confirming) {
+    if (!selected) {
+      setError('Choose an option before continuing.')
       return
     }
-    if (!castPollVote(poll.id, selected)) {
-      setError('A vote has already been recorded for this poll.')
-      return
-    }
-    setConfirming(false)
+
+    setConfirming(true)
+    setError('')
+    return
   }
+
+  try {
+    setSubmitting(true)
+    setError('')
+
+    await submitVoteToBackend(poll.id, [
+      {
+        optionId: Number(selected),
+        rating: null,
+      },
+    ])
+
+    setHasVoted(true)
+    setConfirming(false)
+
+    const [updatedResponse, updatedOptions] = await Promise.all([
+      getPollDetails(poll.id),
+      getDecisionOptions(poll.id),
+    ])
+
+    const updatedDetails =
+      updatedResponse?.data?.data ??
+      updatedResponse?.data ??
+      updatedResponse
+
+    const resultOptions = updatedDetails?.options || []
+
+    setBackendOptions(updatedOptions || [])
+
+    setBackendPoll((current) => ({
+      ...current,
+      options: resultOptions.map((option) => option.title),
+      votes: Object.fromEntries(
+        resultOptions.map((option) => [
+          option.title,
+          option.voteCount || 0,
+        ])
+      ),
+    }))
+  } catch (error) {
+    console.error('Unable to submit poll vote:', error)
+    setError(
+      error.response?.data?.message ||
+      'Unable to submit your vote. Please try again.'
+    )
+  } finally {
+    setSubmitting(false)
+  }
+}
 
   return (
     <div className="page-block">
@@ -122,19 +185,48 @@ if (!poll) {
         </div>
       </section>
       {existingVote ? (
-        <section className="panel-card poll-vote-status"><CheckCircle2 size={18} /><p>Your vote for <strong>{existingVote}</strong> has been recorded.</p></section>
+  <section className="panel-card poll-vote-status">
+    <CheckCircle2 size={18} />
+    <p>Your vote has been recorded successfully.</p>
+  </section>
       ) : isOpen ? (
         <section className="panel-card poll-vote-panel">
           <h2><Vote size={16} /> Cast your vote</h2>
           <div className="vote-options">
-            {poll.options.map((option) => <label className={`vote-option ${selected === option ? 'selected' : ''}`} key={option}>
-              <input type="radio" name="poll-vote" checked={selected === option} onChange={() => { setSelected(option); setConfirming(false); setError('') }} />
-              <span><strong>{option}</strong></span>
-            </label>)}
+            {backendOptions.map((option) => (
+  <label
+    className={`vote-option ${selected === String(option.id) ? 'selected' : ''}`}
+    key={option.id}
+  >
+    <input
+      type="radio"
+      name="poll-vote"
+      checked={selected === String(option.id)}
+      onChange={() => {
+        setSelected(String(option.id))
+        setConfirming(false)
+        setError('')
+      }}
+    />
+    <span><strong>{option.title}</strong></span>
+  </label>
+))}
+              
           </div>
-          {confirming ? <div className="vote-confirmation" role="status"><strong>Confirm your vote for “{selected}”?</strong><span>Your response can only be submitted once.</span></div> : null}
+          {confirming ? <div className="vote-confirmation" role="status"><strong>
+  Confirm your vote for “{backendOptions.find(
+    (option) => String(option.id) === selected
+  )?.title}”?
+</strong><span>Your response can only be submitted once.</span></div> : null}
           {error ? <p className="form-alert" role="alert">{error}</p> : null}
-          <div className="form-footer-actions">{confirming ? <button type="button" className="button button--outline" onClick={() => setConfirming(false)}>Change selection</button> : null}<button type="button" className="button button--primary" onClick={submitVote}>{confirming ? 'Confirm Vote' : 'Continue'}</button></div>
+          <div className="form-footer-actions">{confirming ? <button type="button" className="button button--outline" onClick={() => setConfirming(false)}>Change selection</button> : null}<button
+  type="button"
+  className="button button--primary"
+  onClick={submitVote}
+  disabled={submitting}
+>
+  {submitting ? 'Submitting...' : confirming ? 'Confirm Vote' : 'Continue'}
+</button></div>
         </section>
       ) : <p className="muted-copy">This poll is closed and no longer accepting votes.</p>}
     </div>

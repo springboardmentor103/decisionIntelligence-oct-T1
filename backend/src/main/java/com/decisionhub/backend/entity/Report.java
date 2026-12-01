@@ -15,6 +15,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import com.decisionhub.backend.entity.Discussion;
+import com.decisionhub.backend.entity.DiscussionComment;
 
 import java.time.LocalDateTime;
 
@@ -66,13 +68,26 @@ public class Report extends BaseEntity {
         foreignKey = @ForeignKey(name = "fk_reports_comment")
     )
     private Comment comment;
+    @ManyToOne(fetch = FetchType.LAZY)
+@JoinColumn(
+    name = "discussion_comment_id",
+    foreignKey = @ForeignKey(name = "fk_reports_discussion_comment")
+)
+private DiscussionComment discussionComment;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(
         name = "feedback_id",
         foreignKey = @ForeignKey(name = "fk_reports_feedback")
     )
+
     private Feedback feedback;
+    @ManyToOne(fetch = FetchType.LAZY)
+@JoinColumn(
+    name = "discussion_id",
+    foreignKey = @ForeignKey(name = "fk_reports_discussion")
+)
+private Discussion discussion;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "report_type", nullable = false, length = 50)
