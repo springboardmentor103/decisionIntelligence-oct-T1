@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, Filter } from 'lucide-react'
+import { Download, Filter, FileText, Table2 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import PageHeading from '../components/PageHeading'
 import { useFeatures } from '../context/FeatureContext'
@@ -15,13 +15,14 @@ const escapeCsv = (value) => {
 
 export default function Reports() {
     const { communityId } = useParams()
-  const { reportRows, moderationItems } = useFeatures()
+  const { moderationItems } = useFeatures()
   const { decisions, polls } = useDecisions()
   const [type, setType] = useState('All')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [error, setError] = useState('')
   const [communityReports, setCommunityReports] = useState([])
+  const [exporting, setExporting] = useState('')
   
 
 
@@ -127,25 +128,102 @@ const filtered = useMemo(() => allReports.filter((report) => (
   && (!fromDate || report.date >= fromDate)
   && (!toDate || report.date <= toDate)
 )), [fromDate, allReports, toDate, type])
-  const downloadCsv = () => {
+  const exportRows = useMemo(() => {
+    if (communityId) {
+      return filteredCommunityReports.map((report) => [
+        report.reporterName || '',
+        `${report.contentType || ''} #${report.contentId || ''}`,
+        report.reason || '',
+        report.description || '',
+        report.status || '',
+        report.createdAt?.slice(0, 10) || '',
+      ])
+    }
+    return filtered.map((report) => [
+      report.type,
+      report.title,
+      report.detail,
+      report.status,
+      report.date,
+    ])
+  }, [communityId, filteredCommunityReports, filtered])
+  const validateExport = () => {
     if (fromDate && toDate && fromDate > toDate) {
       setError('The start date must be on or before the end date.')
-      return
+      return false
     }
-    if (!filtered.length) {
+    setError('')
+    return true
+  }
+
+  const downloadBlob = (content, fileName, mimeType) => {
+    const url = URL.createObjectURL(new Blob([content], { type: mimeType }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = fileName
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const downloadCsv = () => {
+    if (!validateExport()) return
+    if (!exportRows.length) {
       setError('There are no reports in the selected date range to export.')
       return
     }
-    const header = ['Type', 'Title', 'Details', 'Status', 'Date']
-    const rows = filtered.map(({ type: reportType, title, detail, status, date }) => [reportType, title, detail, status, date])
+
+    setExporting('csv')
+    const header = communityId
+      ? ['Reporter', 'Content', 'Reason', 'Description', 'Status', 'Date']
+      : ['Type', 'Title', 'Details', 'Status', 'Date']
+    const rows = exportRows
     const csv = [header, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = 'decisionhub-reports.csv'
-    anchor.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setError('')
+    downloadBlob(csv, communityId ? 'community-reports.csv' : 'decisionhub-reports.csv', 'text/csv;charset=utf-8')
+    setExporting('')
+  }
+
+  const downloadExcel = () => {
+    if (!validateExport()) return
+    if (!exportRows.length) {
+      setError('There are no reports in the selected date range to export.')
+      return
+    }
+
+    setExporting('excel')
+    const tableRows = exportRows.map((report) => `
+      <tr>
+        ${report.map((value) => `<td>${String(value).replaceAll('&', '&amp;')}</td>`).join('')}
+      </tr>`).join('')
+    const header = communityId
+      ? ['Reporter', 'Content', 'Reason', 'Description', 'Status', 'Date']
+      : ['Type', 'Title', 'Details', 'Status', 'Date']
+    const headerHtml = header.map((label) => `<th>${label}</th>`).join('')
+    const workbook = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:x="urn:schemas-microsoft-com:office:excel">
+        <head><meta charset="utf-8"><title>DecisionHub Reports</title></head>
+        <body>
+          <table>
+            <thead><tr>${headerHtml}</tr></thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </body>
+      </html>`
+    downloadBlob(workbook, communityId ? 'community-reports.xls' : 'decisionhub-reports.xls', 'application/vnd.ms-excel;charset=utf-8')
+    setExporting('')
+  }
+
+  const printPdf = () => {
+    if (!validateExport()) return
+    if (!exportRows.length) {
+      setError('There are no reports in the selected date range to print.')
+      return
+    }
+    setExporting('pdf')
+    window.requestAnimationFrame(() => {
+      window.print()
+      setExporting('')
+    })
   }
 
   
@@ -156,7 +234,19 @@ const filtered = useMemo(() => allReports.filter((report) => (
       <PageHeading
         title="Reports"
         description="Review decision, poll, and community participation reports."
-        actions={<button type="button" className="button button--primary" onClick={downloadCsv}><Download size={15} /> Export CSV</button>}
+        actions={
+          <>
+            <button type="button" className="button button--outline" onClick={downloadCsv} disabled={Boolean(exporting)}>
+              <Download size={15} /> {exporting === 'csv' ? 'Exporting...' : 'CSV'}
+            </button>
+            <button type="button" className="button button--outline" onClick={downloadExcel} disabled={Boolean(exporting)}>
+              <Table2 size={15} /> {exporting === 'excel' ? 'Exporting...' : 'Excel'}
+            </button>
+            <button type="button" className="button button--primary" onClick={printPdf} disabled={Boolean(exporting)}>
+              <FileText size={15} /> {exporting === 'pdf' ? 'Preparing...' : 'PDF'}
+            </button>
+          </>
+        }
       />
       <section className="panel-card feature-report-filters">
         <div className="feature-filter-title"><Filter size={16} /><strong>Filter reports</strong></div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  ArcElement,
   BarElement,
   CategoryScale,
   Chart as ChartJS,
@@ -7,15 +8,15 @@ import {
   LinearScale,
   Tooltip,
 } from 'chart.js'
-import { Bar } from 'react-chartjs-2'
-import { Activity, CircleCheck, UsersRound, Vote } from 'lucide-react'
+import { Bar, Doughnut } from 'react-chartjs-2'
+import { Activity, CircleCheck, RefreshCw, UsersRound, Vote } from 'lucide-react'
 import PageHeading from '../components/PageHeading'
 import { useDecisions } from '../context/DecisionContext'
 import { useFeatures } from '../context/FeatureContext'
 import { isDemoMode } from '../services/api'
 import { getPollResults } from '../services/decisionService'
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend)
+ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Tooltip, Legend)
 
 const demoMetrics = {
   decisions: 6,
@@ -27,42 +28,64 @@ const demoMetrics = {
 export default function Analytics() {
   const { decisions, polls, communities, activityEvents } = useDecisions()
   const [voteResults, setVoteResults] = useState({})
-  const publishedDecisions = decisions.filter(
-  (decision) => decision.status !== 'Draft' && decision.status !== 'DRAFT'
-)
-useEffect(() => {
-  const fetchResults = async () => {
-    const results = await Promise.all(
-      publishedDecisions
-        .filter((decision) => decision.id)
-        .map(async (decision) => {
-          try {
-            const response = await getPollResults(decision.id)
-            return [decision.id, response]
-          } catch {
-            return [decision.id, null]
-          }
-        })
-    )
+  const [analyticsLoading, setAnalyticsLoading] = useState(false)
+  const [analyticsError, setAnalyticsError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const publishedDecisions = useMemo(() => decisions.filter(
+    (decision) => decision.status !== 'Draft' && decision.status !== 'DRAFT'
+  ), [decisions])
 
-    setVoteResults(Object.fromEntries(results))
-  }
+  useEffect(() => {
+    let cancelled = false
 
-  fetchResults()
-}, [publishedDecisions])
+    const fetchResults = async () => {
+      if (isDemoMode || publishedDecisions.length === 0) {
+        setVoteResults({})
+        setAnalyticsError('')
+        return
+      }
+
+      setAnalyticsLoading(true)
+      setAnalyticsError('')
+      const results = await Promise.all(
+        publishedDecisions
+          .filter((decision) => decision.id)
+          .map(async (decision) => {
+            try {
+              const response = await getPollResults(decision.id)
+              return [decision.id, response]
+            } catch (error) {
+              return [decision.id, { __error: error?.response?.data?.message || 'Result unavailable' }]
+            }
+          })
+      )
+
+      if (!cancelled) {
+        const nextResults = Object.fromEntries(results)
+        setVoteResults(nextResults)
+        const failed = Object.values(nextResults).filter((result) => result?.__error).length
+        setAnalyticsError(failed ? `${failed} decision result${failed === 1 ? '' : 's'} could not be loaded.` : '')
+        setAnalyticsLoading(false)
+      }
+    }
+
+    fetchResults()
+    return () => {
+      cancelled = true
+    }
+  }, [publishedDecisions, refreshKey])
   const { discussions, feedback } = useFeatures()
   const useDemoSamples = isDemoMode && decisions.length === 0 && polls.length === 0
   const voteTotal = Object.values(voteResults).reduce(
-  (sum, result) => sum + Number(result?.totalBallots || 0),
-  0
-) + polls.reduce(
-  (sum, poll) => sum + Object.values(poll.votes || {}).reduce(
-    (count, value) => count + Number(value || 0),
+    (sum, result) => sum + Number(result?.totalBallots || result?.totalVotes || 0),
     0
-  ),
-  0
-)
-  console.log('Analytics decisions:', publishedDecisions)
+  ) + polls.reduce(
+    (sum, poll) => sum + Object.values(poll.votes || {}).reduce(
+      (count, value) => count + Number(value || 0),
+      0
+    ),
+    0
+  )
   const stats = [
     { label: 'Total decisions', value: useDemoSamples ? demoMetrics.decisions : publishedDecisions.length, icon: Activity },
     { label: 'Total polls', value: useDemoSamples ? demoMetrics.polls : polls.length, icon: Vote },
@@ -123,6 +146,28 @@ useEffect(() => {
       borderRadius: 5,
     }],
   }
+
+  const voteDistributionData = useMemo(() => {
+    const pollCounts = polls.reduce((counts, poll) => {
+      Object.entries(poll.votes || {}).forEach(([option, count]) => {
+        counts[option] = (counts[option] || 0) + Number(count || 0)
+      })
+      return counts
+    }, {})
+    if (!Object.keys(pollCounts).length && useDemoSamples) {
+      return { labels: ['AI for Everyone', 'Build with React', 'Career Clinic'], values: [18, 27, 12] }
+    }
+    return { labels: Object.keys(pollCounts), values: Object.values(pollCounts) }
+  }, [polls, useDemoSamples])
+
+  const voteDistributionChart = {
+    labels: voteDistributionData.labels,
+    datasets: [{
+      data: voteDistributionData.values,
+      backgroundColor: ['#12b8a5', '#5273df', '#f0a04b', '#8169cf', '#4b98c7', '#e35454'],
+      borderWidth: 0,
+    }],
+  }
   const options = {
     responsive: true,
     maintainAspectRatio: false,
@@ -135,8 +180,24 @@ useEffect(() => {
 
   return (
     <div className="page-block feature-page analytics-page">
-      <PageHeading title="Analytics" description="A snapshot of decisions, polls, votes, and community participation." />
+      <PageHeading
+        title="Analytics"
+        description="A snapshot of decisions, polls, votes, and community participation."
+        actions={
+          <button
+            type="button"
+            className="button button--outline"
+            onClick={() => setRefreshKey((value) => value + 1)}
+            disabled={analyticsLoading || isDemoMode}
+          >
+            <RefreshCw size={15} className={analyticsLoading ? 'is-spinning' : ''} />
+            Refresh
+          </button>
+        }
+      />
       {useDemoSamples ? <p className="feature-demo-note">Demo sample data is shown. Live backend analytics are not connected in frontend-only mode.</p> : null}
+      {analyticsLoading ? <p className="feature-loading-note" role="status">Loading analytics...</p> : null}
+      {analyticsError ? <p className="form-alert" role="alert">{analyticsError}</p> : null}
       <div className="stats-grid feature-analytics-stats">
         {stats.map(({ label, value, icon: Icon }) => <article className="stat-card feature-stat-card" key={label}><div className="stat-card-top"><p>{label}</p><span className="stat-icon"><Icon size={17} /></span></div><h2>{value.toLocaleString()}</h2><span className="stat-caption">{useDemoSamples ? 'Demo sample' : 'Current workspace'}</span></article>)}
       </div>
@@ -148,6 +209,24 @@ useEffect(() => {
         <section className="panel-card feature-chart-card">
           <div className="panel-heading"><div><h2>Participation</h2><p>Recent activity in the workspace</p></div></div>
           {participationData.labels.length ? <div className="feature-chart" role="img" aria-label="Participation activity by day"><Bar data={participationChart} options={options} /></div> : <p className="muted-copy">Participation statistics will appear when activity is recorded.</p>}
+        </section>
+        <section className="panel-card feature-chart-card">
+          <div className="panel-heading"><div><h2>Vote distribution</h2><p>Votes across poll options</p></div></div>
+          {voteDistributionData.labels.length ? (
+            <div className="feature-chart" role="img" aria-label="Vote distribution across poll options">
+              <Doughnut
+                data={voteDistributionChart}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  cutout: '58%',
+                  plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+                }}
+              />
+            </div>
+          ) : (
+            <p className="muted-copy">Vote distribution will appear after participants vote.</p>
+          )}
         </section>
       </div>
       <p className="feature-data-note">{discussions.length} discussions · {feedback.length} feedback submissions. Participation totals depend on the data available in this browser.</p>
