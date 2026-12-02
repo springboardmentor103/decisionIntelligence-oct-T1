@@ -628,3 +628,137 @@ Authorization: Bearer {{authToken}}
 ### 9.11 Unauthorized Analytics Access Attempt (Expected: 401 Unauthorized)
 GET {{baseUrl}}/api/v1/analytics/overview HTTP/1.1
 
+
+###############################################################################
+# MILESTONE 4 SETUP PREREQUISITES (AUTH TOKEN & VALID DECISION ID)
+###############################################################################
+# 1. Authenticate:
+#    - Register a test user (request 2.1) OR update credentials in 2.4 to match
+#      an existing active user in your local MySQL database, then send 2.4 (Login)
+#      to populate {{authToken}}.
+#    - In Postman: copy the `token` field from POST /api/v1/auth/login response
+#      and set Authorization -> Bearer Token = <token> (or collection {{authToken}}).
+# 2. Obtain a valid {{decisionId}} (for poll-results & decision-scoped endpoints):
+#    - Run 10.0a (GET /api/v1/decisions/my) or 10.0b (GET /api/v1/decisions/public)
+#      to pick an existing decision ID that has a pollType, OR run 4.1 + 4.2 to
+#      create a decision with poll options (which auto-populates {{decisionId}}).
+#    - Optional: Submit a sample vote via 10.0c so poll/voting reports show >0 votes.
+###############################################################################
+
+### 10.0a List My Decisions (Copy an existing decision `id` into @decisionId if not using 4.1)
+GET {{baseUrl}}/api/v1/decisions/my HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 10.0b List Public Decisions (Alternative source for a valid public `decisionId`)
+GET {{baseUrl}}/api/v1/decisions/public HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 10.0c Optional: Cast Sample Vote on Poll (Run 4.2 first to populate {{option1Id}}, if zero votes exist)
+POST {{baseUrl}}/api/v1/decisions/{{decisionId}}/poll/vote HTTP/1.1
+Content-Type: {{contentType}}
+Authorization: Bearer {{authToken}}
+
+{
+  "selections": [
+    { "optionId": {{option1Id}} }
+  ]
+}
+
+
+###############################################################################
+# SECTION 10: MILESTONE 4, PHASE 1 - CONSOLIDATED ANALYTICS DASHBOARD API
+###############################################################################
+
+### 10.1 Consolidated Analytics Dashboard (Authenticated - Expected: 200 OK)
+GET {{baseUrl}}/api/v1/analytics/dashboard HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 10.2 Consolidated Analytics Dashboard Without Token (Expected: 401 Unauthorized)
+GET {{baseUrl}}/api/v1/analytics/dashboard HTTP/1.1
+
+
+###############################################################################
+# SECTION 11: MILESTONE 4, PHASE 3 - STRUCTURED REPORT DATA APIS
+###############################################################################
+
+### 11.1 Decision Report (Summary + Accessible Decisions - Expected: 200 OK)
+GET {{baseUrl}}/api/v1/reports/decisions HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 11.2 Poll Results Report (Reuses existing PollResultController - Expected: 200 OK)
+GET {{baseUrl}}/api/v1/decisions/{{decisionId}}/poll/results HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 11.3 Voting Analytics Report (Reuses existing AnalyticsController - Expected: 200 OK)
+GET {{baseUrl}}/api/v1/analytics/voting HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 11.4 Community Report (Membership Analytics + Community List - Expected: 200 OK)
+GET {{baseUrl}}/api/v1/reports/communities HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 11.5 Unauthorized Report Data Access (Expected: 401 Unauthorized)
+GET {{baseUrl}}/api/v1/reports/decisions HTTP/1.1
+
+
+### -----------------------------------------------------------------
+### 12. MILESTONE 4, PHASE 4: PDF & EXCEL REPORT EXPORTS
+### -----------------------------------------------------------------
+
+### 12.1 Export Decision Report as PDF (Expected: 200 OK, application/pdf)
+GET {{baseUrl}}/api/v1/reports/export/decisions/pdf HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.2 Export Decision Report as Excel (Expected: 200 OK, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet)
+GET {{baseUrl}}/api/v1/reports/export/decisions/excel HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.3 Export Poll Results Report as PDF (Expected: 200 OK, application/pdf)
+GET {{baseUrl}}/api/v1/reports/export/poll-results/{{decisionId}}/pdf HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.4 Export Poll Results Report as Excel (Expected: 200 OK, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet)
+GET {{baseUrl}}/api/v1/reports/export/poll-results/{{decisionId}}/excel HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.5 Export Voting Analytics Report as PDF (Optional decisionId query param - Expected: 200 OK, application/pdf)
+GET {{baseUrl}}/api/v1/reports/export/voting-analytics/pdf?decisionId={{decisionId}} HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.6 Export Voting Analytics Report as Excel (All accessible decisions - Expected: 200 OK, .xlsx)
+GET {{baseUrl}}/api/v1/reports/export/voting-analytics/excel HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.6b Export Voting Analytics Report as Excel (Scoped to decisionId - Expected: 200 OK, .xlsx)
+GET {{baseUrl}}/api/v1/reports/export/voting-analytics/excel?decisionId={{decisionId}} HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.7 Export Community Report as PDF (Expected: 200 OK, application/pdf)
+GET {{baseUrl}}/api/v1/reports/export/communities/pdf HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.8 Export Community Report as Excel (Expected: 200 OK, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet)
+GET {{baseUrl}}/api/v1/reports/export/communities/excel HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.9 Invalid Decision ID <= 0 Export (Expected: 400 Bad Request)
+GET {{baseUrl}}/api/v1/reports/export/poll-results/0/pdf HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.10 Non-Numeric Decision ID Export (Expected: 400 Bad Request)
+GET {{baseUrl}}/api/v1/reports/export/poll-results/not-a-number/pdf HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.11 Non-Existent Decision ID Export (Expected: 404 Not Found)
+GET {{baseUrl}}/api/v1/reports/export/poll-results/999999/pdf HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.12 Non-Existent Decision ID Analytics Detail (Expected: 404 Not Found)
+GET {{baseUrl}}/api/v1/analytics/decisions/999999 HTTP/1.1
+Authorization: Bearer {{authToken}}
+
+### 12.13 Unauthorized Report Export Access (Expected: 401 Unauthorized)
+GET {{baseUrl}}/api/v1/reports/export/decisions/pdf HTTP/1.1
+
+
+

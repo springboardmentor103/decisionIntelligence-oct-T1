@@ -1,5 +1,6 @@
 package com.decisionhub.backend.service.impl;
 
+import com.decisionhub.backend.dto.AnalyticsDashboardResponseDto;
 import com.decisionhub.backend.dto.AnalyticsOverviewResponseDto;
 import com.decisionhub.backend.dto.CommunityAnalyticsResponseDto;
 import com.decisionhub.backend.dto.DecisionAnalyticsResponseDto;
@@ -108,6 +109,18 @@ public class AnalyticsServiceImpl implements AnalyticsService {
                 totalComments,
                 totalFeedback,
                 isGlobalAdmin
+        );
+    }
+
+    @Override
+    public AnalyticsDashboardResponseDto getDashboard(String userEmail) {
+        return new AnalyticsDashboardResponseDto(
+                getOverview(userEmail),
+                getDecisionAnalytics(userEmail),
+                getVotingAnalytics(null, userEmail),
+                getCommunityAnalytics(null, userEmail),
+                getEngagementAnalytics(userEmail),
+                getTrendAnalytics("daily", userEmail)
         );
     }
 

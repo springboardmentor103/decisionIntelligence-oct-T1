@@ -1,5 +1,6 @@
 package com.decisionhub.backend.service;
 
+import com.decisionhub.backend.dto.AnalyticsDashboardResponseDto;
 import com.decisionhub.backend.dto.AnalyticsOverviewResponseDto;
 import com.decisionhub.backend.dto.CommunityAnalyticsResponseDto;
 import com.decisionhub.backend.dto.DecisionAnalyticsResponseDto;
@@ -14,6 +15,8 @@ import com.decisionhub.backend.dto.VotingAnalyticsResponseDto;
 public interface AnalyticsService {
 
     AnalyticsOverviewResponseDto getOverview(String userEmail);
+
+    AnalyticsDashboardResponseDto getDashboard(String userEmail);
 
     DecisionAnalyticsResponseDto getDecisionAnalytics(String userEmail);
 
