@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from 'react'
 import {
   ArcElement,
@@ -9,166 +10,148 @@ import {
   Tooltip,
 } from 'chart.js'
 import { Bar, Doughnut } from 'react-chartjs-2'
-import { Activity, CircleCheck, RefreshCw, UsersRound, Vote } from 'lucide-react'
+import {
+  Activity,
+  CircleCheck,
+  RefreshCw,
+  UsersRound,
+  MessageSquare,
+  MessageCircle,
+} from 'lucide-react'
 import PageHeading from '../components/PageHeading'
-import { useDecisions } from '../context/DecisionContext'
-import { useFeatures } from '../context/FeatureContext'
 import { isDemoMode } from '../services/api'
-import { getPollResults } from '../services/decisionService'
+import { getAnalyticsDashboard } from '../services/analyticsService'
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Tooltip, Legend)
 
-const demoMetrics = {
-  decisions: 6,
-  polls: 1,
-  votes: 461,
-  communities: 4,
-}
+const chartColors = ['#12b8a5', '#5273df', '#f0a04b', '#8169cf', '#4b98c7', '#e35454']
 
 export default function Analytics() {
-  const { decisions, polls, communities, activityEvents } = useDecisions()
-  const [voteResults, setVoteResults] = useState({})
+  const [dashboard, setDashboard] = useState(null)
   const [analyticsLoading, setAnalyticsLoading] = useState(false)
   const [analyticsError, setAnalyticsError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
-  const publishedDecisions = useMemo(() => decisions.filter(
-    (decision) => decision.status !== 'Draft' && decision.status !== 'DRAFT'
-  ), [decisions])
 
   useEffect(() => {
     let cancelled = false
 
-    const fetchResults = async () => {
-      if (isDemoMode || publishedDecisions.length === 0) {
-        setVoteResults({})
-        setAnalyticsError('')
+    const fetchAnalytics = async () => {
+      if (isDemoMode) {
+        setDashboard(null)
         return
       }
 
       setAnalyticsLoading(true)
       setAnalyticsError('')
-      const results = await Promise.all(
-        publishedDecisions
-          .filter((decision) => decision.id)
-          .map(async (decision) => {
-            try {
-              const response = await getPollResults(decision.id)
-              return [decision.id, response]
-            } catch (error) {
-              return [decision.id, { __error: error?.response?.data?.message || 'Result unavailable' }]
-            }
-          })
-      )
 
-      if (!cancelled) {
-        const nextResults = Object.fromEntries(results)
-        setVoteResults(nextResults)
-        const failed = Object.values(nextResults).filter((result) => result?.__error).length
-        setAnalyticsError(failed ? `${failed} decision result${failed === 1 ? '' : 's'} could not be loaded.` : '')
-        setAnalyticsLoading(false)
+      try {
+        const data = await getAnalyticsDashboard()
+
+        if (!cancelled) {
+          setDashboard(data)
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAnalyticsError(
+            error?.response?.data?.message ||
+            'Unable to load analytics. Please try again.'
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setAnalyticsLoading(false)
+        }
       }
     }
 
-    fetchResults()
+    fetchAnalytics()
+
     return () => {
       cancelled = true
     }
-  }, [publishedDecisions, refreshKey])
-  const { discussions, feedback } = useFeatures()
-  const useDemoSamples = isDemoMode && decisions.length === 0 && polls.length === 0
-  const voteTotal = Object.values(voteResults).reduce(
-    (sum, result) => sum + Number(result?.totalBallots || result?.totalVotes || 0),
-    0
-  ) + polls.reduce(
-    (sum, poll) => sum + Object.values(poll.votes || {}).reduce(
-      (count, value) => count + Number(value || 0),
-      0
-    ),
-    0
-  )
+  }, [refreshKey])
+
+  const overview = dashboard?.overview
+  const decisions = dashboard?.decisions
+  const voting = dashboard?.voting
+  const communities = dashboard?.communities
+  const engagement = dashboard?.engagement
+  const trends = dashboard?.trends
+
   const stats = [
-    { label: 'Total decisions', value: useDemoSamples ? demoMetrics.decisions : publishedDecisions.length, icon: Activity },
-    { label: 'Total polls', value: useDemoSamples ? demoMetrics.polls : polls.length, icon: Vote },
-    { label: 'Total votes', value: useDemoSamples ? demoMetrics.votes : voteTotal, icon: CircleCheck },
-    { label: 'Active communities', value: useDemoSamples ? demoMetrics.communities : communities.length, icon: UsersRound },
+    { label: 'Total decisions', value: overview?.totalDecisions ?? 0, icon: Activity },
+    { label: 'Active decisions', value: overview?.activeDecisions ?? 0, icon: CircleCheck },
+    { label: 'Total votes', value: overview?.totalBallots ?? 0, icon: CircleCheck },
+    { label: 'Active communities', value: overview?.totalCommunities ?? 0, icon: UsersRound },
+    { label: 'Total memberships', value: communities?.totalMemberships ?? 0, icon: UsersRound },
+    { label: 'Total comments', value: engagement?.totalComments ?? 0, icon: MessageSquare },
+    { label: 'Total feedback', value: engagement?.totalFeedback ?? 0, icon: MessageCircle },
   ]
 
   const categoryData = useMemo(() => {
-    const categories = publishedDecisions.reduce((counts, decision) => {
-      
-      const category = decision.category || 'Other'
-      counts[category] = (counts[category] || 0) + 1
-      return counts
-    }, {})
-    if (useDemoSamples) {
-      return { labels: ['Technology', 'Campus', 'Career', 'Travel', 'Finance'], values: [2, 1, 1, 1, 1] }
-    }
-    return { labels: Object.keys(categories), values: Object.values(categories) }
-  }, [publishedDecisions, useDemoSamples])
+    const data = decisions?.byCategory || {}
+    return { labels: Object.keys(data), values: Object.values(data) }
+  }, [decisions])
+
+  const statusData = useMemo(() => {
+    const data = decisions?.byStatus || {}
+    return { labels: Object.keys(data), values: Object.values(data) }
+  }, [decisions])
 
   const participationData = useMemo(() => {
-    const sources = [
-      ...activityEvents.map((event) => event.timestamp),
-      ...discussions.map((item) => item.createdAt),
-      ...feedback.map((item) => item.submittedAt),
-    ].filter(Boolean).map((value) => new Date(value))
-    if (!sources.length && useDemoSamples) {
-      return { labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], values: [12, 19, 14, 26, 18, 31, 24] }
-    }
-
-    const today = new Date()
-    const days = Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(today)
-      date.setDate(today.getDate() - (6 - index))
-      return date
-    })
+    const points = trends?.points || []
     return {
-      labels: days.map((date) => date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })),
-      values: days.map((day) => sources.filter((date) => date.toDateString() === day.toDateString()).length),
+      labels: points.map((point) => point.date),
+      values: points.map((point) =>
+        Number(point.ballotsSubmitted || 0) +
+        Number(point.commentsPosted || 0) +
+        Number(point.feedbackSubmitted || 0)
+      ),
     }
-  }, [activityEvents, discussions, feedback, useDemoSamples])
-
-  const categoryChart = {
-    labels: categoryData.labels,
-    datasets: [{
-      label: 'Decisions',
-      data: categoryData.values,
-      backgroundColor: ['#12b8a5', '#5273df', '#f0a04b', '#8169cf', '#4b98c7'],
-      borderRadius: 5,
-    }],
-  }
-  const participationChart = {
-    labels: participationData.labels,
-    datasets: [{
-      label: 'Participation events',
-      data: participationData.values,
-      backgroundColor: '#5273df',
-      borderRadius: 5,
-    }],
-  }
+  }, [trends])
 
   const voteDistributionData = useMemo(() => {
-    const pollCounts = polls.reduce((counts, poll) => {
-      Object.entries(poll.votes || {}).forEach(([option, count]) => {
-        counts[option] = (counts[option] || 0) + Number(count || 0)
-      })
-      return counts
-    }, {})
-    if (!Object.keys(pollCounts).length && useDemoSamples) {
-      return { labels: ['AI for Everyone', 'Build with React', 'Career Clinic'], values: [18, 27, 12] }
+    const options = voting?.optionDistributions || []
+    return {
+      labels: options.map((option) => option.title),
+      values: options.map((option) => option.voteCount),
     }
-    return { labels: Object.keys(pollCounts), values: Object.values(pollCounts) }
-  }, [polls, useDemoSamples])
+  }, [voting])
 
-  const voteDistributionChart = {
-    labels: voteDistributionData.labels,
+  const communityRoleData = useMemo(() => {
+    const data = communities?.byRole || {}
+    return { labels: Object.keys(data), values: Object.values(data) }
+  }, [communities])
+
+  const feedbackTypeData = useMemo(() => {
+    const data = engagement?.feedbackByType || {}
+    return { labels: Object.keys(data), values: Object.values(data) }
+  }, [engagement])
+
+  const feedbackStatusData = Object.entries(engagement?.feedbackByStatus || {})
+  const topCommunities = communities?.mostActiveCommunities || []
+  const topDiscussed = engagement?.mostDiscussedDecisions || []
+
+  const makeBarData = (labels, values, label, color = '#5273df') => ({
+    labels,
     datasets: [{
-      data: voteDistributionData.values,
-      backgroundColor: ['#12b8a5', '#5273df', '#f0a04b', '#8169cf', '#4b98c7', '#e35454'],
+      label,
+      data: values,
+      backgroundColor: color,
+      borderRadius: 5,
+    }],
+  })
+
+  const makeDoughnutData = (labels, values) => ({
+    labels,
+    datasets: [{
+      data: values,
+      backgroundColor: chartColors,
       borderWidth: 0,
     }],
-  }
-  const options = {
+  })
+
+  const barOptions = {
     responsive: true,
     maintainAspectRatio: false,
     plugins: { legend: { display: false } },
@@ -178,11 +161,23 @@ export default function Analytics() {
     },
   }
 
+  const doughnutOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    cutout: '58%',
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: { boxWidth: 10, font: { size: 10 } },
+      },
+    },
+  }
+
   return (
     <div className="page-block feature-page analytics-page">
       <PageHeading
         title="Analytics"
-        description="A snapshot of decisions, polls, votes, and community participation."
+        description="A snapshot of decisions, voting, and community participation."
         actions={
           <button
             type="button"
@@ -190,38 +185,120 @@ export default function Analytics() {
             onClick={() => setRefreshKey((value) => value + 1)}
             disabled={analyticsLoading || isDemoMode}
           >
-            <RefreshCw size={15} className={analyticsLoading ? 'is-spinning' : ''} />
+            <RefreshCw
+              size={15}
+              className={analyticsLoading ? 'is-spinning' : ''}
+            />
             Refresh
           </button>
         }
       />
-      {useDemoSamples ? <p className="feature-demo-note">Demo sample data is shown. Live backend analytics are not connected in frontend-only mode.</p> : null}
-      {analyticsLoading ? <p className="feature-loading-note" role="status">Loading analytics...</p> : null}
-      {analyticsError ? <p className="form-alert" role="alert">{analyticsError}</p> : null}
+
+      {isDemoMode && (
+        <p className="feature-demo-note">
+          Live backend analytics are unavailable in demo mode.
+        </p>
+      )}
+
+      {analyticsLoading && (
+        <p className="feature-loading-note" role="status">
+          Loading analytics...
+        </p>
+      )}
+
+      {analyticsError && (
+        <p className="form-alert" role="alert">
+          {analyticsError}
+        </p>
+      )}
+
+      {/* Summary cards */}
       <div className="stats-grid feature-analytics-stats">
-        {stats.map(({ label, value, icon: Icon }) => <article className="stat-card feature-stat-card" key={label}><div className="stat-card-top"><p>{label}</p><span className="stat-icon"><Icon size={17} /></span></div><h2>{value.toLocaleString()}</h2><span className="stat-caption">{useDemoSamples ? 'Demo sample' : 'Current workspace'}</span></article>)}
+        {stats.map(({ label, value, icon: Icon }) => (
+          <article className="stat-card feature-stat-card" key={label}>
+            <div className="stat-card-top">
+              <p>{label}</p>
+              <span className="stat-icon">
+                <Icon size={17} />
+              </span>
+            </div>
+            <h2>{Number(value).toLocaleString()}</h2>
+            <span className="stat-caption">Backend analytics</span>
+          </article>
+        ))}
       </div>
+
+      {/* Decision analytics */}
       <div className="feature-chart-grid">
         <section className="panel-card feature-chart-card">
-          <div className="panel-heading"><div><h2>Decisions by category</h2><p>Distribution across decision topics</p></div></div>
-          {categoryData.labels.length ? <div className="feature-chart"><Bar data={categoryChart} options={options} /></div> : <p className="muted-copy">Create decisions to see category analytics.</p>}
+          <div className="panel-heading">
+            <div>
+              <h2>Decisions by category</h2>
+              <p>Distribution across decision topics</p>
+            </div>
+          </div>
+          {categoryData.labels.length ? (
+            <div className="feature-chart">
+              <Bar
+                data={makeBarData(categoryData.labels, categoryData.values, 'Decisions', '#12b8a5')}
+                options={barOptions}
+              />
+            </div>
+          ) : (
+            <p className="muted-copy">Category analytics will appear when decisions are available.</p>
+          )}
         </section>
+
         <section className="panel-card feature-chart-card">
-          <div className="panel-heading"><div><h2>Participation</h2><p>Recent activity in the workspace</p></div></div>
-          {participationData.labels.length ? <div className="feature-chart" role="img" aria-label="Participation activity by day"><Bar data={participationChart} options={options} /></div> : <p className="muted-copy">Participation statistics will appear when activity is recorded.</p>}
-        </section>
-        <section className="panel-card feature-chart-card">
-          <div className="panel-heading"><div><h2>Vote distribution</h2><p>Votes across poll options</p></div></div>
-          {voteDistributionData.labels.length ? (
-            <div className="feature-chart" role="img" aria-label="Vote distribution across poll options">
+          <div className="panel-heading">
+            <div>
+              <h2>Decision status</h2>
+              <p>Decisions grouped by current status</p>
+            </div>
+          </div>
+          {statusData.labels.length ? (
+            <div className="feature-chart">
               <Doughnut
-                data={voteDistributionChart}
-                options={{
-                  responsive: true,
-                  maintainAspectRatio: false,
-                  cutout: '58%',
-                  plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
-                }}
+                data={makeDoughnutData(statusData.labels, statusData.values)}
+                options={doughnutOptions}
+              />
+            </div>
+          ) : (
+            <p className="muted-copy">Decision status statistics will appear here.</p>
+          )}
+        </section>
+
+        <section className="panel-card feature-chart-card">
+          <div className="panel-heading">
+            <div>
+              <h2>Participation</h2>
+              <p>Recent voting, comments, and feedback activity</p>
+            </div>
+          </div>
+          {participationData.labels.length ? (
+            <div className="feature-chart">
+              <Bar
+                data={makeBarData(participationData.labels, participationData.values, 'Participation events')}
+                options={barOptions}
+              />
+            </div>
+          ) : (
+            <p className="muted-copy">Participation statistics will appear when activity is recorded.</p>
+          )}
+        </section>
+
+        <section className="panel-card feature-chart-card">
+          <div className="panel-heading">
+            <div>
+              <h2>Vote distribution</h2>
+              <p>Votes across poll options</p>
+            </div>
+          </div>
+          {voteDistributionData.labels.length ? (
+            <div className="feature-chart">
+              <Doughnut
+                data={makeDoughnutData(voteDistributionData.labels, voteDistributionData.values)}
+                options={doughnutOptions}
               />
             </div>
           ) : (
@@ -229,7 +306,156 @@ export default function Analytics() {
           )}
         </section>
       </div>
-      <p className="feature-data-note">{discussions.length} discussions · {feedback.length} feedback submissions. Participation totals depend on the data available in this browser.</p>
+
+      {/* Community analytics */}
+      <div className="feature-chart-grid">
+        <section className="panel-card feature-chart-card">
+          <div className="panel-heading">
+            <div>
+              <h2>Community members by role</h2>
+              <p>Distribution of community membership roles</p>
+            </div>
+          </div>
+          {communityRoleData.labels.length ? (
+            <div className="feature-chart">
+              <Doughnut
+                data={makeDoughnutData(communityRoleData.labels, communityRoleData.values)}
+                options={doughnutOptions}
+              />
+            </div>
+          ) : (
+            <p className="muted-copy">Community role statistics will appear here.</p>
+          )}
+        </section>
+
+        <section className="panel-card feature-chart-card">
+  <div className="panel-heading">
+    <div>
+      <h2>Most active communities</h2>
+      <p>Communities with the most active members</p>
+    </div>
+    <UsersRound size={20} />
+  </div>
+
+  {topCommunities.length ? (
+    <div className="analytics-ranking-list">
+      {topCommunities.map((community, index) => {
+        const maxMembers = Math.max(
+          ...topCommunities.map((item) => Number(item.memberCount || 0)),
+          1
+        )
+        const count = Number(community.memberCount || 0)
+
+        return (
+          <div className="analytics-ranking-item" key={community.communityId}>
+            <div className="analytics-ranking-top">
+              <div className="analytics-rank-number">{index + 1}</div>
+              <div className="analytics-ranking-info">
+                <strong>{community.communityName}</strong>
+                <span>Active members</span>
+              </div>
+              <span className="analytics-count">{count}</span>
+            </div>
+            <div className="analytics-progress-track">
+              <div
+                className="analytics-progress-fill"
+                style={{ width: `${(count / maxMembers) * 100}%` }}
+              />
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  ) : (
+    <p className="muted-copy">Community activity will appear here.</p>
+  )}
+</section>
+      </div>
+
+      {/* Engagement analytics */}
+      <div className="feature-chart-grid">
+        <section className="panel-card feature-chart-card">
+          <div className="panel-heading">
+            <div>
+              <h2>Feedback by type</h2>
+              <p>Suggestions, advice, and other feedback</p>
+            </div>
+          </div>
+          {feedbackTypeData.labels.length ? (
+            <div className="feature-chart">
+              <Doughnut
+                data={makeDoughnutData(feedbackTypeData.labels, feedbackTypeData.values)}
+                options={doughnutOptions}
+              />
+            </div>
+          ) : (
+            <p className="muted-copy">Feedback type statistics will appear here.</p>
+          )}
+        </section>
+
+        <section className="panel-card feature-chart-card">
+  <div className="panel-heading">
+    <div>
+      <h2>Feedback by status</h2>
+      <p>Current status of submitted feedback</p>
+    </div>
+    <MessageSquare size={20} />
+  </div>
+
+  {feedbackStatusData.length ? (
+    <div className="analytics-status-list">
+      {feedbackStatusData.map(([status, count]) => (
+        <div className="analytics-status-item" key={status}>
+          <div className="analytics-status-icon">
+            <CircleCheck size={18} />
+          </div>
+          <div className="analytics-status-info">
+            <strong>{status.replaceAll('_', ' ')}</strong>
+            <span>Feedback entries</span>
+          </div>
+          <span className="analytics-count">{count}</span>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <p className="muted-copy">Feedback status statistics will appear here.</p>
+  )}
+</section>
+
+<section className="panel-card feature-chart-card">
+  <div className="panel-heading">
+    <div>
+      <h2>Most discussed decisions</h2>
+      <p>Decisions receiving the most comments</p>
+    </div>
+    <MessageCircle size={20} />
+  </div>
+
+  {topDiscussed.length ? (
+    <div className="analytics-ranking-list">
+      {topDiscussed.map((decision, index) => (
+        <div className="analytics-discussion-item" key={decision.decisionId}>
+          <div className="analytics-rank-number">{index + 1}</div>
+          <div className="analytics-ranking-info">
+            <strong>{decision.title}</strong>
+            <span>Community discussion</span>
+          </div>
+          <div className="analytics-comment-count">
+            <MessageCircle size={14} />
+            {decision.commentCount}
+          </div>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div className="analytics-empty-state">
+      <MessageCircle size={25} />
+      <strong>No discussions yet</strong>
+      <p>Discussion statistics will appear when comments are added.</p>
+    </div>
+  )}
+</section>
+      </div>
     </div>
   )
 }

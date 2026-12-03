@@ -11,6 +11,11 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.decisionhub.backend.dto.ProfileResponse;
+import com.decisionhub.backend.dto.SettingsResponse;
+import com.decisionhub.backend.dto.UpdateProfileRequest;
+import com.decisionhub.backend.dto.UpdateSettingsRequest;
+import org.springframework.security.core.Authentication;
 
 import java.util.Map;
 
@@ -47,5 +52,46 @@ public class AuthController {
         AuthResponse response = authService.loginUser(request);
 
         return ResponseEntity.ok(response);
+    }
+        // Get logged-in user's profile
+    @GetMapping("/me")
+    public ResponseEntity<ProfileResponse> getProfile(
+            Authentication authentication) {
+
+        return ResponseEntity.ok(
+                authService.getProfile(authentication.getName())
+        );
+    }
+
+    // Update logged-in user's profile
+    @PutMapping("/me")
+    public ResponseEntity<ProfileResponse> updateProfile(
+            @Valid @RequestBody UpdateProfileRequest request,
+            Authentication authentication) {
+
+        return ResponseEntity.ok(
+                authService.updateProfile(authentication.getName(), request)
+        );
+    }
+
+    // Get logged-in user's settings
+    @GetMapping("/settings")
+    public ResponseEntity<SettingsResponse> getSettings(
+            Authentication authentication) {
+
+        return ResponseEntity.ok(
+                authService.getSettings(authentication.getName())
+        );
+    }
+
+    // Update logged-in user's settings
+    @PutMapping("/settings")
+    public ResponseEntity<SettingsResponse> updateSettings(
+            @RequestBody UpdateSettingsRequest request,
+            Authentication authentication) {
+
+        return ResponseEntity.ok(
+                authService.updateSettings(authentication.getName(), request)
+        );
     }
 }

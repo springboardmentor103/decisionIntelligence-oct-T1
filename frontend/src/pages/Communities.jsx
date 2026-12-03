@@ -5,9 +5,11 @@ import { Link } from 'react-router-dom'
 import PageHeading from '../components/PageHeading'
 import { useDecisions } from '../context/DecisionContext'
 import { createCommunity } from '../services/communityService'
+import { useToast } from '../context/ToastContext'
 
 export default function Communities() {
   const { communities, joinedCommunities } = useDecisions()
+  const { showToast } = useToast()
 
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
@@ -78,6 +80,7 @@ export default function Communities() {
       setShowForm(false)
       setCategory('All')
       setQuery('')
+      showToast('Community created successfully!', 'success')
     } catch (err) {
       console.error('Create community failed:', err)
       setError(
@@ -216,17 +219,13 @@ export default function Communities() {
               </div>
 
               <Link
-                className={`button button--small ${
-                  joinedCommunities.includes(String(community.id))
-                    ? 'button--primary'
-                    : 'button--primary'
-                }`}
-                to={`/communities/${community.id}`}
-              >
-                {joinedCommunities.includes(String(community.id))
-                  ? 'View Community'
-                  : 'Explore Community'}
-              </Link>
+  className="button button--small button--primary"
+  to={`/communities/${community.id}`}
+>
+  {joinedCommunities.includes(String(community.id))
+    ? 'View Community'
+    : 'Explore Community'}
+</Link>
             </article>
           ))}
         </div>

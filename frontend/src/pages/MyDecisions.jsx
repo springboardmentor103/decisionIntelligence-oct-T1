@@ -4,6 +4,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import PageHeading from '../components/PageHeading'
 import { StatusBadge } from '../components/DecisionCard'
 import { useDecisions } from '../context/DecisionContext'
+import { useToast } from '../context/ToastContext'
+import ConfirmDialog from '../components/ConfirmDialog'
 import {
   getMyDecisions,
   getDecisionOptions,
@@ -19,37 +21,46 @@ export default function MyDecisions() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('All')
   const { removeDecision } = useDecisions()
+  const { showToast } = useToast()
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+const [selectedDecisionId, setSelectedDecisionId] = useState(null)
+  
 
   const navigate = useNavigate()
-  const handleDelete = async (decisionId) => {
-  const confirmed = window.confirm(
-    'Are you sure you want to delete this decision?'
-  )
+  
 
-  if (!confirmed) return
+const handleDelete = (decisionId) => {
+  setSelectedDecisionId(decisionId)
+  setShowDeleteDialog(true)
+}
 
+const confirmDelete = async () => {
   try {
-    await deleteDecision(decisionId)
-    removeDecision(decisionId)
+    await deleteDecision(selectedDecisionId)
+    removeDecision(selectedDecisionId)
 
     setDecisions((previous) =>
-  previous.filter(
-    (decision) => String(decision.id) !== String(decisionId)
-  )
-)
+      previous.filter(
+        (decision) =>
+          String(decision.id) !== String(selectedDecisionId)
+      )
+    )
 
-removeDecision(decisionId)
-    
-
-    alert('Decision deleted successfully.')
+    showToast('Decision deleted successfully.', 'success')
   } catch (err) {
     console.error('Failed to delete decision:', err)
-    alert(
+
+    showToast(
       err.response?.data?.message ||
-      'Unable to delete decision. Please try again.'
+        'Unable to delete decision. Please try again.',
+      'error'
     )
+  } finally {
+    setShowDeleteDialog(false)
+    setSelectedDecisionId(null)
   }
 }
+
 
   useEffect(() => {
     const loadMyDecisions = async () => {
@@ -250,6 +261,18 @@ removeDecision(decisionId)
           )}
         </div>
       )}
+         <ConfirmDialog
+        open={showDeleteDialog}
+        title="Delete Decision"
+        message="Are you sure you want to delete this decision? This action cannot be undone."
+        confirmText="Delete"
+        cancelText="Cancel"
+        onConfirm={confirmDelete}
+        onCancel={() => {
+          setShowDeleteDialog(false)
+          setSelectedDecisionId(null)
+        }}
+      />
     </div>
   )
 }

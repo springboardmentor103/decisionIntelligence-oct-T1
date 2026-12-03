@@ -4,6 +4,8 @@ import { Pencil, Trash2 } from 'lucide-react'
 import PageHeading from '../components/PageHeading'
 import { useDecisions } from '../context/DecisionContext'
 import { useFeatures } from '../context/FeatureContext'
+import { useToast } from '../context/ToastContext'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 const feedbackTypes = [
   { value: 'SUGGESTION', label: 'Suggestion' },
@@ -28,6 +30,10 @@ const dateLabel = (value) => {
 
 export default function Feedback() {
   const { decisions } = useDecisions()
+  const { showToast } = useToast()
+
+const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+const [selectedFeedback, setSelectedFeedback] = useState(null)
 
   const {
     feedback,
@@ -55,6 +61,7 @@ export default function Feedback() {
   const [error, setError] = useState('')
   const [savedNotice, setSavedNotice] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  
 
   useEffect(() => {
     if (choices.length) {
@@ -125,45 +132,49 @@ console.log('Received feedback:', receivedFeedback)
 
       if (editingId) {
         await editFeedback(editingId, payload)
-        setSavedNotice('Your feedback was updated.')
+        showToast('Feedback updated successfully!', 'success')
       } else {
-        await createFeedback(payload)
-        setSavedNotice('Your feedback was submitted.')
-      }
+  await createFeedback(payload)
+  showToast('Feedback created successfully!', 'success')
+}
 
-      resetForm()
+           resetForm()
     } catch (submitError) {
-      setError(
+      showToast(
         submitError.response?.data?.message ||
         submitError.message ||
         'Unable to save feedback.',
+        'error',
       )
     } finally {
       setSubmitting(false)
     }
   }
-  const handleDelete = async (item) => {
-  const confirmed = window.confirm(
-    'Are you sure you want to delete this feedback?',
-  )
-
-  if (!confirmed) return
+ const handleDelete = (item) => {
+  setSelectedFeedback(item)
+  setShowDeleteDialog(true)
+}
+const confirmDelete = async () => {
+  if (!selectedFeedback) return
 
   setError('')
   setSavedNotice('')
 
   try {
-    await deleteFeedback(item.id)
-    setSavedNotice('Your feedback was deleted.')
+    await deleteFeedback(selectedFeedback.id)
+    showToast('Feedback deleted successfully!', 'success')
   } catch (deleteError) {
-    setError(
+    showToast(
       deleteError.response?.data?.message ||
       deleteError.message ||
       'Unable to delete feedback.',
+      'error',
     )
+  } finally {
+    setShowDeleteDialog(false)
+    setSelectedFeedback(null)
   }
 }
-
   const startEditing = (item) => {
     setEditingId(item.id)
 
@@ -408,6 +419,18 @@ console.log('Received feedback:', receivedFeedback)
           )}
         </div>
       </section>
+      <ConfirmDialog
+  open={showDeleteDialog}
+  title="Delete Feedback"
+  message="Are you sure you want to delete this feedback?"
+  confirmText="Delete"
+  cancelText="Cancel"
+  onConfirm={confirmDelete}
+  onCancel={() => {
+    setShowDeleteDialog(false)
+    setSelectedFeedback(null)
+  }}
+/>
     </div>
   )
 }

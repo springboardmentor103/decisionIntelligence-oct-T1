@@ -4,9 +4,11 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PageHeading from '../components/PageHeading'
 import { createDecision, addDecisionOption } from '../services/decisionService'
+import { useToast } from '../context/ToastContext'
 
 export default function CreatePoll() {
   const navigate = useNavigate()
+  const { showToast } = useToast()
 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -67,8 +69,9 @@ export default function CreatePoll() {
           displayOrder: index + 1,
         })
       }
-
-      navigate(`/polls/${createdDecision.id}/results`)
+showToast('Poll created successfully!', 'success')
+navigate(`/polls/${createdDecision.id}/results`)
+      
     } catch (err) {
       console.error('Unable to create community poll:', err)
       setError(

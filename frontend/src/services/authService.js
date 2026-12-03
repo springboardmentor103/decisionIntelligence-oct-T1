@@ -166,3 +166,32 @@ export const logoutUser = async () => {
 
   await api.post('/auth/logout')
 }
+export const updateProfile = async (profileData) => {
+  try {
+    const response = await api.put('/auth/me', {
+      fullName: profileData.fullName,
+      bio: profileData.bio,
+    })
+    return response.data
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error), { cause: error })
+  }
+}
+
+export const getUserSettings = async () => {
+  try {
+    const response = await api.get('/auth/settings')
+    return response.data
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error), { cause: error })
+  }
+}
+
+export const updateUserSettings = async (settings) => {
+  try {
+    const response = await api.put('/auth/settings', settings)
+    return response.data
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error), { cause: error })
+  }
+}

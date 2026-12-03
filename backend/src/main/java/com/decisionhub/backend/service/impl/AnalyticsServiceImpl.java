@@ -40,6 +40,7 @@ import com.decisionhub.backend.service.AnalyticsService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.decisionhub.backend.repository.DiscussionCommentRepository;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -61,6 +62,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
     private final BallotRepository ballotRepository;
     private final BallotSelectionRepository ballotSelectionRepository;
     private final CommentRepository commentRepository;
+    private final DiscussionCommentRepository discussionCommentRepository;
     private final FeedbackRepository feedbackRepository;
     private final OptionRepository optionRepository;
 
@@ -72,6 +74,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
             BallotRepository ballotRepository,
             BallotSelectionRepository ballotSelectionRepository,
             CommentRepository commentRepository,
+            DiscussionCommentRepository discussionCommentRepository,
             FeedbackRepository feedbackRepository,
             OptionRepository optionRepository) {
         this.decisionRepository = decisionRepository;
@@ -81,6 +84,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         this.ballotRepository = ballotRepository;
         this.ballotSelectionRepository = ballotSelectionRepository;
         this.commentRepository = commentRepository;
+        this.discussionCommentRepository = discussionCommentRepository;
         this.feedbackRepository = feedbackRepository;
         this.optionRepository = optionRepository;
     }
@@ -96,7 +100,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         long totalCommunities = communityRepository.count();
         Long totalUsers = isGlobalAdmin ? userRepository.count() : null;
         long totalBallots = ballotRepository.count();
-        long totalComments = commentRepository.count();
+        long totalComments = discussionCommentRepository.countByDeletedFalse();
         long totalFeedback = feedbackRepository.countByDeletedFalse();
 
         return new AnalyticsOverviewResponseDto(
@@ -171,67 +175,86 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         );
     }
 
-    @Override
-    public VotingAnalyticsResponseDto getVotingAnalytics(Long decisionId, String userEmail) {
-        User user = getAuthenticatedUser(userEmail);
+   
+@Override
+public VotingAnalyticsResponseDto getVotingAnalytics(Long decisionId, String userEmail) {
+    User user = getAuthenticatedUser(userEmail);
 
-        long totalBallots = ballotRepository.count();
-        long totalSelections = ballotSelectionRepository.count();
-        Long activeDecisionsWithVoting = ballotRepository.countDistinctDecisionsWithBallots();
+    long totalBallots = ballotRepository.count();
+    long totalSelections = ballotSelectionRepository.count();
+    Long activeDecisionsWithVoting = ballotRepository.countDistinctDecisionsWithBallots();
 
-        Map<String, Long> byPollType = new LinkedHashMap<>();
-        for (Object[] row : decisionRepository.countGroupByPollType()) {
-            if (row[0] != null) {
-                byPollType.put(row[0].toString(), (Long) row[1]);
-            }
+    Map<String, Long> byPollType = new LinkedHashMap<>();
+    for (Object[] row : decisionRepository.countGroupByPollType()) {
+        if (row[0] != null) {
+            byPollType.put(row[0].toString(), (Long) row[1]);
         }
-
-        List<OptionVoteAnalyticsDto> optionDistributions = new ArrayList<>();
-        if (decisionId != null) {
-            Decision decision = findDecisionOrThrow(decisionId);
-            validateDecisionAccess(decision, user);
-
-            List<BallotSelection> selections = ballotSelectionRepository.findByDecisionId(decisionId);
-            List<Option> options = optionRepository.findByDecisionIdOrderByDisplayOrderAsc(decisionId);
-            long totalDecisionSelections = selections.size();
-
-            for (Option option : options) {
-                List<BallotSelection> optSelections = selections.stream()
-                        .filter(s -> s.getOption().getId().equals(option.getId()))
-                        .toList();
-
-                long voteCount = optSelections.size();
-                double percentage = totalDecisionSelections == 0 ? 0.0 : Math.round((voteCount * 100.0 / totalDecisionSelections) * 10.0) / 10.0;
-
-                Double averageRating = null;
-                if (decision.getPollType() == PollType.RATING) {
-                    averageRating = optSelections.stream()
-                            .map(BallotSelection::getRating)
-                            .filter(r -> r != null)
-                            .mapToInt(Integer::intValue)
-                            .average()
-                            .orElse(0.0);
-                    averageRating = Math.round(averageRating * 10.0) / 10.0;
-                }
-
-                optionDistributions.add(new OptionVoteAnalyticsDto(
-                        option.getId(),
-                        option.getTitle(),
-                        voteCount,
-                        percentage,
-                        averageRating
-                ));
-            }
-        }
-
-        return new VotingAnalyticsResponseDto(
-                totalBallots,
-                totalSelections,
-                activeDecisionsWithVoting != null ? activeDecisionsWithVoting : 0L,
-                byPollType,
-                optionDistributions
-        );
     }
+
+    List<OptionVoteAnalyticsDto> optionDistributions = new ArrayList<>();
+
+    List<Decision> targetDecisions;
+
+    if (decisionId != null) {
+        Decision decision = findDecisionOrThrow(decisionId);
+        validateDecisionAccess(decision, user);
+        targetDecisions = List.of(decision);
+    } else {
+        targetDecisions = decisionRepository.findAll();
+    }
+
+    for (Decision decision : targetDecisions) {
+        List<BallotSelection> selections =
+                ballotSelectionRepository.findByDecisionId(decision.getId());
+
+        List<Option> options =
+                optionRepository.findByDecisionIdOrderByDisplayOrderAsc(decision.getId());
+
+        long totalDecisionSelections = selections.size();
+
+        for (Option option : options) {
+            List<BallotSelection> optSelections = selections.stream()
+                    .filter(s -> s.getOption().getId().equals(option.getId()))
+                    .toList();
+
+            long voteCount = optSelections.size();
+
+            double percentage = totalDecisionSelections == 0
+                    ? 0.0
+                    : Math.round((voteCount * 100.0 / totalDecisionSelections) * 10.0) / 10.0;
+
+            Double averageRating = null;
+
+            if (decision.getPollType() == PollType.RATING) {
+                averageRating = optSelections.stream()
+                        .map(BallotSelection::getRating)
+                        .filter(r -> r != null)
+                        .mapToInt(Integer::intValue)
+                        .average()
+                        .orElse(0.0);
+
+                averageRating = Math.round(averageRating * 10.0) / 10.0;
+            }
+
+            optionDistributions.add(new OptionVoteAnalyticsDto(
+                    option.getId(),
+                    option.getTitle(),
+                    voteCount,
+                    percentage,
+                    averageRating
+            ));
+        }
+    }
+
+    return new VotingAnalyticsResponseDto(
+            totalBallots,
+            totalSelections,
+            activeDecisionsWithVoting != null ? activeDecisionsWithVoting : 0L,
+            byPollType,
+            optionDistributions
+    );
+}
+
 
     @Override
     public CommunityAnalyticsResponseDto getCommunityAnalytics(Long communityId, String userEmail) {
@@ -277,8 +300,9 @@ public class AnalyticsServiceImpl implements AnalyticsService {
     public EngagementAnalyticsResponseDto getEngagementAnalytics(String userEmail) {
         getAuthenticatedUser(userEmail);
 
-        long totalComments = commentRepository.count();
-        long totalReplies = commentRepository.countByParentCommentIsNotNull();
+        
+        long totalComments = discussionCommentRepository.countByDeletedFalse();
+long totalReplies = discussionCommentRepository.countByDeletedFalseAndParentCommentIsNotNull();
         long totalFeedback = feedbackRepository.countByDeletedFalse();
 
         Map<String, Long> feedbackByType = new LinkedHashMap<>();
@@ -296,7 +320,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         }
 
         List<TopDiscussedDecisionDto> topDiscussed = new ArrayList<>();
-        List<Object[]> rows = commentRepository.findTopDiscussedDecisions(PageRequest.of(0, 5));
+        List<Object[]> rows = discussionCommentRepository.findTopDiscussedDecisions(PageRequest.of(0, 5));
         for (Object[] row : rows) {
             topDiscussed.add(new TopDiscussedDecisionDto(
                     (Long) row[0],
@@ -333,11 +357,11 @@ public class AnalyticsServiceImpl implements AnalyticsService {
             rawPoints.computeIfAbsent(date, k -> new long[4])[1] = (Long) row[1];
         }
 
-        // 3. Comments posted
-        for (Object[] row : commentRepository.countCommentsDaily()) {
-            String date = row[0].toString();
-            rawPoints.computeIfAbsent(date, k -> new long[4])[2] = (Long) row[1];
-        }
+       // 3. Discussion comments posted
+for (Object[] row : discussionCommentRepository.countDiscussionCommentsDaily()) {
+    String date = row[0].toString();
+    rawPoints.computeIfAbsent(date, k -> new long[4])[2] = (Long) row[1];
+}
 
         // 4. Feedback submitted
         for (Object[] row : feedbackRepository.countFeedbackDaily()) {

@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import * as XLSX from 'xlsx'
+import { jsPDF } from 'jspdf'
+import autoTable from 'jspdf-autotable'
 import { Download, Filter, FileText, Table2 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import PageHeading from '../components/PageHeading'
@@ -6,6 +9,8 @@ import { useFeatures } from '../context/FeatureContext'
 import { isDemoMode } from '../services/api'
 import { useDecisions } from '../context/DecisionContext'
 import { getCommunityReports, resolveReport } from '../services/reportService'
+import { useToast } from '../context/ToastContext'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 const escapeCsv = (value) => {
   const text = String(value ?? '')
@@ -16,6 +21,9 @@ const escapeCsv = (value) => {
 export default function Reports() {
     const { communityId } = useParams()
   const { moderationItems } = useFeatures()
+  const { showToast } = useToast()
+const [showResolveDialog, setShowResolveDialog] = useState(false)
+const [selectedReportAction, setSelectedReportAction] = useState(null)
   const { decisions, polls } = useDecisions()
   const [type, setType] = useState('All')
   const [fromDate, setFromDate] = useState('')
@@ -48,23 +56,33 @@ useEffect(() => {
 
   loadReports()
 }, [communityId])
-const handleResolveReport = async (reportId, action) => {
-  const confirmed = window.confirm(
-    `Are you sure you want to ${action.replaceAll('_', ' ').toLowerCase()}?`
-  )
+const handleResolveReport = (reportId, action) => {
+  setSelectedReportAction({ reportId, action })
+  setShowResolveDialog(true)
+}
+const confirmResolveReport = async () => {
+  if (!selectedReportAction) return
 
-  if (!confirmed) return
+  const { reportId, action } = selectedReportAction
 
   try {
     await resolveReport(reportId, action)
 
     const data = await getCommunityReports(communityId)
     setCommunityReports(data?.content || data || [])
-  } catch (err) {
-    console.error('Failed to resolve report:', err)
-    setReportsError(
-      err.response?.data?.message || 'Failed to resolve report.'
+
+    showToast(
+      `Report ${action.replaceAll('_', ' ').toLowerCase()} successfully!`,
+      'success',
     )
+  } catch (err) {
+    showToast(
+      err.response?.data?.message || 'Failed to resolve report.',
+      'error',
+    )
+  } finally {
+    setShowResolveDialog(false)
+    setSelectedReportAction(null)
   }
 }
   const allReports = useMemo(() => {
@@ -183,48 +201,103 @@ const filtered = useMemo(() => allReports.filter((report) => (
   }
 
   const downloadExcel = () => {
-    if (!validateExport()) return
-    if (!exportRows.length) {
-      setError('There are no reports in the selected date range to export.')
-      return
-    }
+  if (!validateExport()) return
 
-    setExporting('excel')
-    const tableRows = exportRows.map((report) => `
-      <tr>
-        ${report.map((value) => `<td>${String(value).replaceAll('&', '&amp;')}</td>`).join('')}
-      </tr>`).join('')
+  if (!exportRows.length) {
+    setError('There are no reports in the selected date range to export.')
+    return
+  }
+
+  setExporting('excel')
+
+  try {
     const header = communityId
       ? ['Reporter', 'Content', 'Reason', 'Description', 'Status', 'Date']
       : ['Type', 'Title', 'Details', 'Status', 'Date']
-    const headerHtml = header.map((label) => `<th>${label}</th>`).join('')
-    const workbook = `
-      <html xmlns:o="urn:schemas-microsoft-com:office:office"
-            xmlns:x="urn:schemas-microsoft-com:office:excel">
-        <head><meta charset="utf-8"><title>DecisionHub Reports</title></head>
-        <body>
-          <table>
-            <thead><tr>${headerHtml}</tr></thead>
-            <tbody>${tableRows}</tbody>
-          </table>
-        </body>
-      </html>`
-    downloadBlob(workbook, communityId ? 'community-reports.xls' : 'decisionhub-reports.xls', 'application/vnd.ms-excel;charset=utf-8')
+
+    const worksheet = XLSX.utils.aoa_to_sheet([
+      header,
+      ...exportRows,
+    ])
+
+    worksheet['!cols'] = header.map(() => ({ wch: 22 }))
+
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Reports')
+
+    XLSX.writeFile(
+      workbook,
+      communityId ? 'community-reports.xlsx' : 'decisionhub-reports.xlsx',
+    )
+
+    showToast('Excel report downloaded successfully.', 'success')
+  } catch (err) {
+    console.error('Excel export failed:', err)
+    showToast('Failed to export Excel report.', 'error')
+  } finally {
     setExporting('')
   }
+}
 
   const printPdf = () => {
-    if (!validateExport()) return
-    if (!exportRows.length) {
-      setError('There are no reports in the selected date range to print.')
-      return
-    }
-    setExporting('pdf')
-    window.requestAnimationFrame(() => {
-      window.print()
-      setExporting('')
-    })
+  if (!validateExport()) return
+
+  if (!exportRows.length) {
+    setError('There are no reports in the selected date range to export.')
+    return
   }
+
+  setExporting('pdf')
+
+  try {
+    const doc = new jsPDF({
+      orientation: communityId ? 'landscape' : 'portrait',
+      unit: 'mm',
+      format: 'a4',
+    })
+
+    const header = communityId
+      ? ['Reporter', 'Content', 'Reason', 'Description', 'Status', 'Date']
+      : ['Type', 'Title', 'Details', 'Status', 'Date']
+
+    doc.setFontSize(18)
+    doc.text('DecisionHub Reports', 14, 18)
+
+    doc.setFontSize(10)
+    doc.text(
+      `Generated: ${new Date().toLocaleString()}`,
+      14,
+      26,
+    )
+
+    autoTable(doc, {
+      head: [header],
+      body: exportRows,
+      startY: 32,
+      theme: 'grid',
+      styles: {
+        fontSize: 8,
+        cellPadding: 3,
+        overflow: 'linebreak',
+      },
+      headStyles: {
+        fontStyle: 'bold',
+      },
+      margin: { left: 14, right: 14 },
+    })
+
+    doc.save(
+      communityId ? 'community-reports.pdf' : 'decisionhub-reports.pdf',
+    )
+
+    showToast('PDF report downloaded successfully.', 'success')
+  } catch (err) {
+    console.error('PDF export failed:', err)
+    showToast('Failed to export PDF report.', 'error')
+  } finally {
+    setExporting('')
+  }
+}
 
   
     const reportLink = (report) => report.link || '/moderation'
@@ -236,10 +309,10 @@ const filtered = useMemo(() => allReports.filter((report) => (
         description="Review decision, poll, and community participation reports."
         actions={
           <>
-            <button type="button" className="button button--outline" onClick={downloadCsv} disabled={Boolean(exporting)}>
+            <button type="button" className="button button--primary button--small" onClick={downloadCsv} disabled={Boolean(exporting)}>
               <Download size={15} /> {exporting === 'csv' ? 'Exporting...' : 'CSV'}
             </button>
-            <button type="button" className="button button--outline" onClick={downloadExcel} disabled={Boolean(exporting)}>
+            <button type="button" className="button button--primary button--small" onClick={downloadExcel} disabled={Boolean(exporting)}>
               <Table2 size={15} /> {exporting === 'excel' ? 'Exporting...' : 'Excel'}
             </button>
             <button type="button" className="button button--primary" onClick={printPdf} disabled={Boolean(exporting)}>
@@ -369,6 +442,24 @@ const filtered = useMemo(() => allReports.filter((report) => (
           </table>
         </div>
       </section>)}
+      <ConfirmDialog
+  open={showResolveDialog}
+  title="Confirm Report Action"
+  message={
+    selectedReportAction
+      ? `Are you sure you want to ${selectedReportAction.action
+          .replaceAll('_', ' ')
+          .toLowerCase()}?`
+      : ''
+  }
+  confirmText="Confirm"
+  cancelText="Cancel"
+  onConfirm={confirmResolveReport}
+  onCancel={() => {
+    setShowResolveDialog(false)
+    setSelectedReportAction(null)
+  }}
+/>
     </div>
   )
 }
