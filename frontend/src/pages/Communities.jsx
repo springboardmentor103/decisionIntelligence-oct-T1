@@ -218,7 +218,7 @@ export default function Communities() {
               <Link
                 className={`button button--small ${
                   joinedCommunities.includes(String(community.id))
-                    ? 'button--outline'
+                    ? 'button--primary'
                     : 'button--primary'
                 }`}
                 to={`/communities/${community.id}`}

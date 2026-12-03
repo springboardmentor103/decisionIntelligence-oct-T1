@@ -7,6 +7,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
@@ -36,4 +39,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     Page<Report> findByDecisionCommunityIdAndStatusAndReportTypeOrderByCreatedAtDesc(Long communityId, ReportStatus status, ReportType reportType, Pageable pageable);
 
     boolean existsByUserIdAndContentTypeAndContentIdAndStatusIn(Long userId, String contentType, Long contentId, Collection<ReportStatus> statuses);
+    @Modifying
+@Query(value = "DELETE FROM reports WHERE decision_id = :decisionId", nativeQuery = true)
+void deleteAllByDecisionIdForDecision(@Param("decisionId") Long decisionId);
 }

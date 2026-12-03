@@ -45,4 +45,5 @@ public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
 
     @Query("SELECT FUNCTION('DATE', f.createdAt), COUNT(f) FROM Feedback f WHERE f.deleted = false GROUP BY FUNCTION('DATE', f.createdAt) ORDER BY FUNCTION('DATE', f.createdAt) ASC")
     List<Object[]> countFeedbackDaily();
+    void deleteByDecisionId(Long decisionId);
 }

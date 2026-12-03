@@ -1,5 +1,6 @@
 package com.decisionhub.backend.controller;
 
+import com.decisionhub.backend.dto.AnalyticsDashboardResponseDto;
 import com.decisionhub.backend.dto.AnalyticsOverviewResponseDto;
 import com.decisionhub.backend.dto.ApiResponseDto;
 import com.decisionhub.backend.dto.CommunityAnalyticsResponseDto;
@@ -39,6 +40,17 @@ public class AnalyticsController {
         String userEmail = authentication != null ? authentication.getName() : null;
         AnalyticsOverviewResponseDto response = analyticsService.getOverview(userEmail);
         return ResponseEntity.ok(ApiResponseDto.success("Analytics overview retrieved successfully", response));
+    }
+
+    /**
+     * Retrieve consolidated analytics dashboard metrics reusing existing analytics aggregations.
+     */
+    @GetMapping("/dashboard")
+    public ResponseEntity<ApiResponseDto<AnalyticsDashboardResponseDto>> getDashboard(
+            Authentication authentication) {
+        String userEmail = authentication != null ? authentication.getName() : null;
+        AnalyticsDashboardResponseDto response = analyticsService.getDashboard(userEmail);
+        return ResponseEntity.ok(ApiResponseDto.success("Analytics dashboard retrieved successfully", response));
     }
 
     /**
