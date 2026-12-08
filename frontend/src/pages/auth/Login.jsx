@@ -7,6 +7,8 @@ import { isDemoMode } from '../../services/api'
 import { loginUser } from '../../services/authService'
 import { validateEmail, validatePassword } from '../../utils/validation'
 import AuthShowcase from '../../components/AuthShowcase'
+import { Eye, EyeOff } from 'lucide-react'
+
 
 export default function Login() {
   const navigate = useNavigate()
@@ -15,6 +17,8 @@ export default function Login() {
   const [form, setForm] = useState({ email: '', password: '' })
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  
 
   const onChange = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
@@ -69,16 +73,27 @@ export default function Login() {
             placeholder="you@example.com"
             autoComplete="email"
             />
-            <InputField
-            label="Password"
-            id="password"
-            type="password"
-            name="password"
-            value={form.password}
-            onChange={onChange}
-            placeholder="Enter your password"
-            autoComplete="current-password"
-            />
+            <div className="password-field-wrap">
+  <InputField
+    label="Password"
+    id="password"
+    type={showPassword ? 'text' : 'password'}
+    name="password"
+    value={form.password}
+    onChange={onChange}
+    placeholder="Enter your password"
+    autoComplete="current-password"
+  />
+
+  <button
+    type="button"
+    className="password-toggle"
+    aria-label={showPassword ? 'Hide password' : 'Show password'}
+    onClick={() => setShowPassword((current) => !current)}
+  >
+    {showPassword ? <Eye size={16} /> : <EyeOff size={16} />}
+  </button>
+</div>
 
             {error ? <p className="form-alert" role="alert">{error}</p> : null}
 

@@ -47,6 +47,8 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     long countByParentCommentIsNull();
 
     long countByParentCommentIsNotNull();
+    long countByDeletedFalse();
+    long countByDeletedFalseAndParentCommentIsNotNull();
 
     @Query("SELECT c.decision.id, c.decision.title, COUNT(c) FROM Comment c WHERE c.deleted = false GROUP BY c.decision.id, c.decision.title ORDER BY COUNT(c) DESC")
     List<Object[]> findTopDiscussedDecisions(Pageable pageable);

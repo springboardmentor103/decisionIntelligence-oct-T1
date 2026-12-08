@@ -834,6 +834,7 @@ The Analytics Engine provides high-performance, real-time read-only analytical a
 
 | HTTP Method | Endpoint | Auth Required | Description |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/analytics/dashboard` | Yes | Consolidated analytics dashboard payload combining overview, decisions, voting, communities, engagement, and daily trends (Milestone 4, Phase 1). |
 | `GET` | `/api/v1/analytics/overview` | Yes | High-level system/user metrics (total decisions, active, closed, communities, ballots, comments, feedback). `totalUsers` returned for Admin only. |
 | `GET` | `/api/v1/analytics/decisions` | Yes | Decision distribution across statuses, categories, and visibility levels. |
 | `GET` | `/api/v1/analytics/voting` | Yes | Platform-wide voting metrics (or filtered by `decisionId`), including poll type distribution and option vote shares. |
@@ -897,3 +898,57 @@ The Analytics Engine provides high-performance, real-time read-only analytical a
   "timestamp": "2026-11-24T19:15:00"
 }
 ```
+
+---
+
+## 12. Milestone 4, Phase 3: Backend Report Data APIs
+
+DecisionHub provides structured JSON report data for the four Milestone 4 report types by reusing existing Milestone 3 services (`DecisionService`, `PollResultService`, `CommunityService`, and `AnalyticsService`) without duplicating calculations:
+
+| Report Type | HTTP Method | Endpoint | Data Source |
+| :--- | :--- | :--- | :--- |
+| **Decision Report** | `GET` | `/api/v1/reports/decisions` | `ReportDataController` (`DecisionAnalyticsResponseDto` + accessible `DecisionResponse` list) |
+| **Poll Results Report** | `GET` | `/api/v1/decisions/{decisionId}/poll/results` | Reuses existing `PollResultController` (`PollResultResponse`) |
+| **Voting Analytics Report** | `GET` | `/api/v1/analytics/voting` | Reuses existing `AnalyticsController` (`VotingAnalyticsResponseDto`) |
+| **Community Report** | `GET` | `/api/v1/reports/communities` | `ReportDataController` (`CommunityAnalyticsResponseDto` + `CommunityResponse` list) |
+
+*Note: All endpoints require Bearer JWT authentication.*
+
+---
+
+## 13. Milestone 4, Phase 4: PDF and Excel Report Export APIs
+
+DecisionHub provides downloadable PDF (`application/pdf`) and Excel (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`) exports for the four Milestone 4 report types using `OpenPDF` and `Apache POI`, built directly on top of `ReportDataService`.
+
+| Report Type | Format | HTTP Method | Endpoint | Default Filename |
+| :--- | :--- | :--- | :--- | :--- |
+| **Decision Report** | PDF | `GET` | `/api/v1/reports/export/decisions/pdf` | `decisions-report.pdf` |
+| **Decision Report** | Excel | `GET` | `/api/v1/reports/export/decisions/excel` | `decisions-report.xlsx` |
+| **Poll Results** | PDF | `GET` | `/api/v1/reports/export/poll-results/{decisionId}/pdf` | `poll-results-decision-{decisionId}.pdf` |
+| **Poll Results** | Excel | `GET` | `/api/v1/reports/export/poll-results/{decisionId}/excel` | `poll-results-decision-{decisionId}.xlsx` |
+| **Voting Analytics** | PDF | `GET` | `/api/v1/reports/export/voting-analytics/pdf` *(optional `?decisionId=...`)* | `voting-analytics-report.pdf` / `voting-analytics-decision-{decisionId}.pdf` |
+| **Voting Analytics** | Excel | `GET` | `/api/v1/reports/export/voting-analytics/excel` *(optional `?decisionId=...`)* | `voting-analytics-report.xlsx` / `voting-analytics-decision-{decisionId}.xlsx` |
+| **Community Report** | PDF | `GET` | `/api/v1/reports/export/communities/pdf` | `communities-report.pdf` |
+| **Community Report** | Excel | `GET` | `/api/v1/reports/export/communities/excel` | `communities-report.xlsx` |
+
+*Notes:*
+- All export endpoints require Bearer JWT authentication (`Authorization: Bearer <token>`).
+- Responses return binary file payloads with `Content-Disposition: attachment; filename="..."` headers.
+- Invalid decision IDs (`<= 0` or non-numeric) return `400 Bad Request`; inaccessible or missing decisions return `403`/`404` consistently with Phase 3 report endpoints.
+
+---
+
+## 14. Milestone 4, Phase 5: Manual API Validation Guide
+
+1. **Start Prerequisites & Backend**:
+   - Ensure MySQL is running on `localhost:3306` (default database URL creates `decisionhub` automatically; configure `DB_USERNAME` / `DB_PASSWORD` / `DB_URL` if non-default).
+   - Optionally set `JWT_SECRET` (a Base64 local default is configured in `application.properties`).
+   - Run the backend from `backend/`:
+     ```powershell
+     .\mvnw.cmd spring-boot:run
+     ```
+2. **Authenticate & Prepare Sample Data (`backend/requests/api.http`)**:
+   - Execute `POST /api/v1/auth/register` (or log in with an existing account via `POST /api/v1/auth/login`) and store the JWT `token` as the Bearer token.
+   - Fetch an existing `decisionId` via `GET /api/v1/decisions/my` or `GET /api/v1/decisions/public` (or create a decision + poll vote using Sections `4` and `10.0c`).
+3. **Validate Export Files**:
+   - In Postman, use **Send and Download** (or save the binary response body in VS Code REST Client) with the `.pdf` / `.xlsx` extension, then open the saved files in a PDF viewer and Microsoft Excel / LibreOffice Calc to confirm readable tables and populated metrics.

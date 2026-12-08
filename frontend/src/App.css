@@ -490,7 +490,7 @@ fieldset.form-control legend { padding: 0; margin-bottom: 7px; }
 .auth-card--register .form-input { min-height: 30px; padding: 6px 10px; }
 .password-field-wrap { position: relative; }
 .password-field-wrap .form-input { padding-right: 35px; }
-.password-toggle { position: absolute; right: 8px; bottom: 7px; display: grid; place-items: center; padding: 3px; color: #7987a0; border: 0; background: transparent; cursor: pointer; }
+.password-toggle { position: absolute; right: 8px; bottom: 13px; display: grid; place-items: center; padding: 3px; color: #7987a0; border: 0; background: transparent; cursor: pointer; }
 .terms-checkbox { display: flex; align-items: flex-start; gap: 6px; color: #5f6d86; font-size: 9px; }
 .terms-checkbox input { width: 12px; height: 12px; margin: 1px 0 0; accent-color: var(--teal); }
 .terms-checkbox a, .auth-links a { color: #099f91; text-decoration: none; font-weight: 600; }
@@ -547,6 +547,9 @@ fieldset.form-control legend { padding: 0; margin-bottom: 7px; }
 .community-card > p { min-height: 34px; margin: 0; color: var(--muted); font-size: 10px; }
 .community-card-meta { display: flex; flex-wrap: wrap; gap: 12px; margin: 2px 0 3px; color: #64728c; font-size: 9px; }
 .community-card-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.community-card > .button {
+  margin-top: auto;
+}
 .community-privacy { padding: 3px 8px; color: #64728c; border-radius: 12px; background: #f3f5f9; font-size: 8px; }
 .community-detail-stats { display: flex; flex-wrap: wrap; gap: 17px; margin: -4px 0 12px; color: #64728c; font-size: 10px; }
 .community-detail-stats span { display: inline-flex; align-items: center; gap: 5px; }
@@ -1159,4 +1162,153 @@ body {
 
 .notification-item .notification-message small {
   font-size: 12px !important;
+}
+
+/* In-app toast notifications */
+.toast-container {
+  position: fixed;
+  top: 85px;
+  right: 24px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(360px, calc(100vw - 32px));
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #14213d;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14);
+  border-left: 5px solid #14b8a6;
+  font-size: 14px;
+  font-weight: 500;
+  animation: toastSlideIn 0.25s ease-out;
+}
+
+.toast-success {
+  border-left-color: #16a34a;
+}
+
+.toast-error {
+  border-left-color: #dc2626;
+}
+
+.toast-warning {
+  border-left-color: #d97706;
+}
+
+.toast-info {
+  border-left-color: #2563eb;
+}
+
+.toast-close {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 22px;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0;
+}
+
+.toast-close:hover {
+  color: #14213d;
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .toast-container {
+    top: 75px;
+    right: 16px;
+  }
+}
+
+/* In-app confirmation dialog */
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.confirm-dialog {
+  width: 100%;
+  max-width: 420px;
+  padding: 26px;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #14213d;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+}
+
+.confirm-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.confirm-dialog p {
+  margin: 0;
+  color: #64748b;
+  line-height: 1.6;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+/* Hide only the sidebar scrollbar */
+.sidebar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar::-webkit-scrollbar {
+  display: none;
+}
+/* Hide sidebar scrollbars while preserving scrolling */
+.sidebar,
+.sidebar-nav {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.sidebar::-webkit-scrollbar,
+.sidebar-nav::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+}
+.discussion-refresh-button {
+  margin-left: auto;
+  width: fit-content;
+  min-width: max-content;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  justify-self: end;
 }

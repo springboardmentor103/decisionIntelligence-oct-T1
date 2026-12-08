@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import PageHeading from '../components/PageHeading'
 import { useDecisions } from '../context/DecisionContext'
 import { getAllCommunities } from '../services/communityService'
+import { useToast } from '../context/ToastContext'
 import {
   createDecision,
   updateDecision,
@@ -30,6 +31,7 @@ export default function CreateDecision() {
 console.log('Existing criteria:', editing?.criteria)
   const navigate = useNavigate()
   const { saveDecision } = useDecisions()
+  const { showToast } = useToast()
   const [communities, setCommunities] = useState([])
  const [form, setForm] = useState({
   ...defaultForm,
@@ -213,7 +215,15 @@ if (editing?.id) {
       })),
     }, shouldPublish)
 
-    navigate('/my-decisions')
+    if (editing?.id) {
+  showToast('Decision updated successfully!', 'success')
+} else if (shouldPublish) {
+  showToast('Decision published successfully!', 'success')
+} else {
+  showToast('Decision saved as draft successfully!', 'success')
+}
+
+navigate('/my-decisions')
   } catch (error) {
     console.error('Create decision failed:', error)
     setError(error.response?.data?.message || 'Unable to create decision. Please try again.')

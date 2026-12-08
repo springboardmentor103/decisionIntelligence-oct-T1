@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, Filter } from 'lucide-react'
+import * as XLSX from 'xlsx'
+import { jsPDF } from 'jspdf'
+import autoTable from 'jspdf-autotable'
+import { Download, Filter, FileText, Table2 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import PageHeading from '../components/PageHeading'
 import { useFeatures } from '../context/FeatureContext'
 import { isDemoMode } from '../services/api'
 import { useDecisions } from '../context/DecisionContext'
 import { getCommunityReports, resolveReport } from '../services/reportService'
+import { useToast } from '../context/ToastContext'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 const escapeCsv = (value) => {
   const text = String(value ?? '')
@@ -15,13 +20,17 @@ const escapeCsv = (value) => {
 
 export default function Reports() {
     const { communityId } = useParams()
-  const { reportRows, moderationItems } = useFeatures()
+  const { moderationItems } = useFeatures()
+  const { showToast } = useToast()
+const [showResolveDialog, setShowResolveDialog] = useState(false)
+const [selectedReportAction, setSelectedReportAction] = useState(null)
   const { decisions, polls } = useDecisions()
   const [type, setType] = useState('All')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [error, setError] = useState('')
   const [communityReports, setCommunityReports] = useState([])
+  const [exporting, setExporting] = useState('')
   
 
 
@@ -47,23 +56,33 @@ useEffect(() => {
 
   loadReports()
 }, [communityId])
-const handleResolveReport = async (reportId, action) => {
-  const confirmed = window.confirm(
-    `Are you sure you want to ${action.replaceAll('_', ' ').toLowerCase()}?`
-  )
+const handleResolveReport = (reportId, action) => {
+  setSelectedReportAction({ reportId, action })
+  setShowResolveDialog(true)
+}
+const confirmResolveReport = async () => {
+  if (!selectedReportAction) return
 
-  if (!confirmed) return
+  const { reportId, action } = selectedReportAction
 
   try {
     await resolveReport(reportId, action)
 
     const data = await getCommunityReports(communityId)
     setCommunityReports(data?.content || data || [])
-  } catch (err) {
-    console.error('Failed to resolve report:', err)
-    setReportsError(
-      err.response?.data?.message || 'Failed to resolve report.'
+
+    showToast(
+      `Report ${action.replaceAll('_', ' ').toLowerCase()} successfully!`,
+      'success',
     )
+  } catch (err) {
+    showToast(
+      err.response?.data?.message || 'Failed to resolve report.',
+      'error',
+    )
+  } finally {
+    setShowResolveDialog(false)
+    setSelectedReportAction(null)
   }
 }
   const allReports = useMemo(() => {
@@ -127,26 +146,158 @@ const filtered = useMemo(() => allReports.filter((report) => (
   && (!fromDate || report.date >= fromDate)
   && (!toDate || report.date <= toDate)
 )), [fromDate, allReports, toDate, type])
-  const downloadCsv = () => {
+  const exportRows = useMemo(() => {
+    if (communityId) {
+      return filteredCommunityReports.map((report) => [
+        report.reporterName || '',
+        `${report.contentType || ''} #${report.contentId || ''}`,
+        report.reason || '',
+        report.description || '',
+        report.status || '',
+        report.createdAt?.slice(0, 10) || '',
+      ])
+    }
+    return filtered.map((report) => [
+      report.type,
+      report.title,
+      report.detail,
+      report.status,
+      report.date,
+    ])
+  }, [communityId, filteredCommunityReports, filtered])
+  const validateExport = () => {
     if (fromDate && toDate && fromDate > toDate) {
       setError('The start date must be on or before the end date.')
-      return
+      return false
     }
-    if (!filtered.length) {
+    setError('')
+    return true
+  }
+
+  const downloadBlob = (content, fileName, mimeType) => {
+    const url = URL.createObjectURL(new Blob([content], { type: mimeType }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = fileName
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const downloadCsv = () => {
+    if (!validateExport()) return
+    if (!exportRows.length) {
       setError('There are no reports in the selected date range to export.')
       return
     }
-    const header = ['Type', 'Title', 'Details', 'Status', 'Date']
-    const rows = filtered.map(({ type: reportType, title, detail, status, date }) => [reportType, title, detail, status, date])
+
+    setExporting('csv')
+    const header = communityId
+      ? ['Reporter', 'Content', 'Reason', 'Description', 'Status', 'Date']
+      : ['Type', 'Title', 'Details', 'Status', 'Date']
+    const rows = exportRows
     const csv = [header, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = 'decisionhub-reports.csv'
-    anchor.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setError('')
+    downloadBlob(csv, communityId ? 'community-reports.csv' : 'decisionhub-reports.csv', 'text/csv;charset=utf-8')
+    setExporting('')
   }
+
+  const downloadExcel = () => {
+  if (!validateExport()) return
+
+  if (!exportRows.length) {
+    setError('There are no reports in the selected date range to export.')
+    return
+  }
+
+  setExporting('excel')
+
+  try {
+    const header = communityId
+      ? ['Reporter', 'Content', 'Reason', 'Description', 'Status', 'Date']
+      : ['Type', 'Title', 'Details', 'Status', 'Date']
+
+    const worksheet = XLSX.utils.aoa_to_sheet([
+      header,
+      ...exportRows,
+    ])
+
+    worksheet['!cols'] = header.map(() => ({ wch: 22 }))
+
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Reports')
+
+    XLSX.writeFile(
+      workbook,
+      communityId ? 'community-reports.xlsx' : 'decisionhub-reports.xlsx',
+    )
+
+    showToast('Excel report downloaded successfully.', 'success')
+  } catch (err) {
+    console.error('Excel export failed:', err)
+    showToast('Failed to export Excel report.', 'error')
+  } finally {
+    setExporting('')
+  }
+}
+
+  const printPdf = () => {
+  if (!validateExport()) return
+
+  if (!exportRows.length) {
+    setError('There are no reports in the selected date range to export.')
+    return
+  }
+
+  setExporting('pdf')
+
+  try {
+    const doc = new jsPDF({
+      orientation: communityId ? 'landscape' : 'portrait',
+      unit: 'mm',
+      format: 'a4',
+    })
+
+    const header = communityId
+      ? ['Reporter', 'Content', 'Reason', 'Description', 'Status', 'Date']
+      : ['Type', 'Title', 'Details', 'Status', 'Date']
+
+    doc.setFontSize(18)
+    doc.text('DecisionHub Reports', 14, 18)
+
+    doc.setFontSize(10)
+    doc.text(
+      `Generated: ${new Date().toLocaleString()}`,
+      14,
+      26,
+    )
+
+    autoTable(doc, {
+      head: [header],
+      body: exportRows,
+      startY: 32,
+      theme: 'grid',
+      styles: {
+        fontSize: 8,
+        cellPadding: 3,
+        overflow: 'linebreak',
+      },
+      headStyles: {
+        fontStyle: 'bold',
+      },
+      margin: { left: 14, right: 14 },
+    })
+
+    doc.save(
+      communityId ? 'community-reports.pdf' : 'decisionhub-reports.pdf',
+    )
+
+    showToast('PDF report downloaded successfully.', 'success')
+  } catch (err) {
+    console.error('PDF export failed:', err)
+    showToast('Failed to export PDF report.', 'error')
+  } finally {
+    setExporting('')
+  }
+}
 
   
     const reportLink = (report) => report.link || '/moderation'
@@ -156,7 +307,19 @@ const filtered = useMemo(() => allReports.filter((report) => (
       <PageHeading
         title="Reports"
         description="Review decision, poll, and community participation reports."
-        actions={<button type="button" className="button button--primary" onClick={downloadCsv}><Download size={15} /> Export CSV</button>}
+        actions={
+          <>
+            <button type="button" className="button button--primary button--small" onClick={downloadCsv} disabled={Boolean(exporting)}>
+              <Download size={15} /> {exporting === 'csv' ? 'Exporting...' : 'CSV'}
+            </button>
+            <button type="button" className="button button--primary button--small" onClick={downloadExcel} disabled={Boolean(exporting)}>
+              <Table2 size={15} /> {exporting === 'excel' ? 'Exporting...' : 'Excel'}
+            </button>
+            <button type="button" className="button button--primary" onClick={printPdf} disabled={Boolean(exporting)}>
+              <FileText size={15} /> {exporting === 'pdf' ? 'Preparing...' : 'PDF'}
+            </button>
+          </>
+        }
       />
       <section className="panel-card feature-report-filters">
         <div className="feature-filter-title"><Filter size={16} /><strong>Filter reports</strong></div>
@@ -279,6 +442,24 @@ const filtered = useMemo(() => allReports.filter((report) => (
           </table>
         </div>
       </section>)}
+      <ConfirmDialog
+  open={showResolveDialog}
+  title="Confirm Report Action"
+  message={
+    selectedReportAction
+      ? `Are you sure you want to ${selectedReportAction.action
+          .replaceAll('_', ' ')
+          .toLowerCase()}?`
+      : ''
+  }
+  confirmText="Confirm"
+  cancelText="Cancel"
+  onConfirm={confirmResolveReport}
+  onCancel={() => {
+    setShowResolveDialog(false)
+    setSelectedReportAction(null)
+  }}
+/>
     </div>
   )
 }

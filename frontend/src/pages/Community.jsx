@@ -1,11 +1,20 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { MessageCircle, Pencil, ThumbsUp, Trash2, TriangleAlert } from 'lucide-react'
+import {
+  MessageCircle,
+  Pencil,
+  ThumbsUp,
+  Trash2,
+  TriangleAlert,
+  RefreshCw,
+} from 'lucide-react'
 
 import PageHeading from '../components/PageHeading'
 import { useDecisions } from '../context/DecisionContext'
 import { useFeatures } from '../context/FeatureContext'
+import { useToast } from '../context/ToastContext'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 const demoDecisionChoices = [
   { id: 'decision-1', title: 'Final-Year Project Tech Stack', category: 'Technology' },
@@ -27,6 +36,10 @@ const formatDate = (value) => {
 
 export default function Community() {
   const { decisions } = useDecisions()
+  const { showToast } = useToast()
+
+const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+const [deleteTarget, setDeleteTarget] = useState(null)
 
   const {
   discussions,
@@ -144,6 +157,7 @@ console.log(
       }))
 
       setComposerOpen(false)
+      showToast('Discussion created successfully!', 'success')
     } catch (createError) {
       setError(
         createError.response?.data?.message ||
@@ -166,6 +180,7 @@ console.log(
 
     try {
       await addComment(discussionId, body)
+      showToast('Comment added successfully!', 'success')
 
       setCommentDrafts((current) => ({
         ...current,
@@ -193,6 +208,7 @@ console.log(
 
     try {
       await addComment(discussionId, body, commentId)
+      showToast('Reply sent successfully!', 'success')
 
       setReplyDrafts((current) => ({
         ...current,
@@ -223,6 +239,7 @@ console.log(
 
   try {
     await editComment(commentId, editCommentDraft.trim())
+    showToast('Comment updated successfully!', 'success')
     setEditingCommentId('')
     setEditCommentDraft('')
   } catch (editError) {
@@ -236,26 +253,11 @@ console.log(
   }
 }
 
-const handleDeleteComment = async (commentId) => {
-  if (!window.confirm('Are you sure you want to delete this comment?')) {
-    return
-  }
-
-  setBusyAction(`delete-comment-${commentId}`)
-  setError('')
-
-  try {
-    await deleteComment(commentId)
-  } catch (deleteError) {
-    setError(
-      deleteError.response?.data?.message ||
-      deleteError.message ||
-      'Unable to delete comment.',
-    )
-  } finally {
-    setBusyAction('')
-  }
+const handleDeleteComment = (commentId) => {
+  setDeleteTarget({ type: 'comment', id: commentId })
+  setShowDeleteDialog(true)
 }
+
 
   const startEditing = (discussion) => {
     setEditingId(discussion.id)
@@ -284,6 +286,7 @@ const handleDeleteComment = async (commentId) => {
       })
 
       setEditingId('')
+      showToast('Discussion updated successfully!', 'success')
     } catch (editError) {
       setError(
         editError.response?.data?.message ||
@@ -295,25 +298,41 @@ const handleDeleteComment = async (commentId) => {
     }
   }
 
-  const handleDelete = async (discussionId) => {
-    if (!window.confirm('Delete this discussion and its comments?')) return
+  const handleDelete = (discussionId) => {
+  setDeleteTarget({ type: 'discussion', id: discussionId })
+  setShowDeleteDialog(true)
+}
+const confirmDelete = async () => {
+  if (!deleteTarget) return
 
-    setBusyAction(`delete-${discussionId}`)
-    setError('')
+  const { type, id } = deleteTarget
+  const actionKey =
+    type === 'comment' ? `delete-comment-${id}` : `delete-${id}`
 
-    try {
-      await deleteDiscussion(discussionId)
-    } catch (deleteError) {
-      setError(
-        deleteError.response?.data?.message ||
-        deleteError.message ||
-        'Unable to delete discussion.',
-      )
-    } finally {
-      setBusyAction('')
+  setBusyAction(actionKey)
+  setError('')
+
+  try {
+    if (type === 'comment') {
+      await deleteComment(id)
+      showToast('Comment deleted successfully!', 'success')
+    } else {
+      await deleteDiscussion(id)
+      showToast('Discussion deleted successfully!', 'success')
     }
-  }
+  } catch (deleteError) {
+    const message =
+      deleteError.response?.data?.message ||
+      deleteError.message ||
+      `Unable to delete ${type}.`
 
+    showToast(message, 'error')
+  } finally {
+    setBusyAction('')
+    setShowDeleteDialog(false)
+    setDeleteTarget(null)
+  }
+}
   const handleLike = async (discussionId) => {
     setBusyAction(`like-${discussionId}`)
     setError('')
@@ -343,6 +362,7 @@ const handleDeleteComment = async (commentId) => {
       reportDraft.reason,
       reportDraft.details.trim(),
     )
+    showToast('Report submitted successfully!', 'success')
 
     setReportingId('')
     setReportDraft({
@@ -378,6 +398,7 @@ const handleDeleteComment = async (commentId) => {
         reportDraft.reason,
         reportDraft.details.trim(),
       )
+      showToast('Report submitted successfully!', 'success')
 
       setReportingId('')
       setReportDraft({
@@ -447,13 +468,18 @@ const handleDeleteComment = async (commentId) => {
         </select>
 
         <button
-          type="button"
-          className="button button--outline button--small"
-          onClick={loadDiscussions}
-          disabled={discussionsLoading}
-        >
-          {discussionsLoading ? 'Refreshing...' : 'Refresh Discussions'}
-        </button>
+  type="button"
+  className="button button--outline button--small discussion-refresh-button"
+  onClick={loadDiscussions}
+  disabled={discussionsLoading}
+>
+  <RefreshCw
+    size={14}
+    className={discussionsLoading ? 'is-spinning' : ''}
+  />
+  {' '}
+  {discussionsLoading ? 'Refreshing...' : 'Refresh Discussions'}
+</button>
       </div>
 
       {composerOpen ? (
@@ -689,7 +715,7 @@ const handleDeleteComment = async (commentId) => {
                   </>
                 ) : (
                   <button
-                    className="feature-text-button"
+                    className="feature-text-button feature-danger"
                     type="button"
                     onClick={() =>
                       setReportingId((current) =>
@@ -806,7 +832,7 @@ const handleDeleteComment = async (commentId) => {
           {!comment.isDeleted &&
   String(comment.authorId) !== String(userId) && (
     <button
-      className="feature-text-button"
+      className="feature-text-button feature-danger"
       type="button"
       onClick={() =>
         setReportingId((current) =>
@@ -945,7 +971,7 @@ const handleDeleteComment = async (commentId) => {
             {!reply.isDeleted &&
   String(reply.authorId) !== String(userId) && (
     <button
-      className="feature-text-button"
+      className="feature-text-button feature-danger"
       type="button"
       onClick={() =>
         setReportingId((current) =>
@@ -1039,9 +1065,14 @@ const handleDeleteComment = async (commentId) => {
         ))}
 
         {!comment.isDeleted && (
-  <button onClick={() => setReplyingTo(comment.id)}>
-    Reply
-  </button>
+  
+    <button
+  className="feature-text-button"
+  type="button"
+  onClick={() => setReplyingTo(comment.id)}
+>
+  Reply
+</button>
 )}
 
         {replyingTo === comment.id ? (
@@ -1097,7 +1128,7 @@ const handleDeleteComment = async (commentId) => {
     />
 
     <button
-      className="button button--outline button--small"
+      className="button button--primary button--small"
       type="submit"
       disabled={busyAction === `comment-${discussion.id}`}
     >
@@ -1126,5 +1157,25 @@ const handleDeleteComment = async (commentId) => {
           </div>
         ) : null}
       </div>
-    </div>
-  )}
+    <ConfirmDialog
+  open={showDeleteDialog}
+  title={
+    deleteTarget?.type === 'comment'
+      ? 'Delete Comment'
+      : 'Delete Discussion'
+  }
+  message={
+    deleteTarget?.type === 'comment'
+      ? 'Are you sure you want to delete this comment?'
+      : 'Delete this discussion and its comments?'
+  }
+  confirmText="Delete"
+  cancelText="Cancel"
+  onConfirm={confirmDelete}
+  onCancel={() => {
+    setShowDeleteDialog(false)
+    setDeleteTarget(null)
+  }}
+/>    </div>
+  )
+}

@@ -93,3 +93,17 @@ requires a moderator or administrator role.
 Analytics charts use Chart.js. Report rows can be filtered by type and date
 range and exported as CSV. Run `npm run lint` and `npm run build` to validate
 the frontend.
+
+## Milestone 4 frontend
+
+The Analytics page includes decision, poll, vote, community, category,
+participation, and vote-distribution views. Live poll results show loading and
+error feedback and can be refreshed from the page.
+
+The Reports page supports:
+
+- filtering by report type and date range;
+- CSV download;
+- spreadsheet-compatible Excel (`.xls`) download;
+- print-to-PDF export using the browser print dialog;
+- community moderation report exports.

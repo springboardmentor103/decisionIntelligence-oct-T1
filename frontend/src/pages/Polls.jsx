@@ -1,32 +1,44 @@
 
+
 import { Plus, UsersRound, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import PageHeading from '../components/PageHeading'
 import { useDecisions } from '../context/DecisionContext'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 export default function Polls() {
   const { polls, deletePoll } = useDecisions()
-  const [deletingId, setDeletingId] = useState(null)
   const { user } = useAuth()
+  const { showToast } = useToast()
 
-  const handleDelete = async (pollId) => {
-    const confirmed = window.confirm(
-      'Are you sure you want to delete this poll?'
-    )
-    if (!confirmed) return
+  const [deletingId, setDeletingId] = useState(null)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [selectedPollId, setSelectedPollId] = useState(null)
+
+  const handleDelete = (pollId) => {
+    setSelectedPollId(pollId)
+    setShowDeleteDialog(true)
+  }
+
+  const confirmDelete = async () => {
     try {
-      setDeletingId(pollId)
-      await deletePoll(pollId)
+      setDeletingId(selectedPollId)
+      await deletePoll(selectedPollId)
+      showToast('Poll deleted successfully!', 'success')
     } catch (error) {
       console.error('Unable to delete poll:', error)
-      alert(
+      showToast(
         error.response?.data?.message ||
-        'Unable to delete poll. Please try again.'
+          'Unable to delete poll. Please try again.',
+        'error'
       )
     } finally {
       setDeletingId(null)
+      setShowDeleteDialog(false)
+      setSelectedPollId(null)
     }
   }
 
@@ -44,16 +56,10 @@ export default function Polls() {
 
       <div className="community-grid">
         {polls.map((poll) => {
-          console.log('Logged-in user ID:', user?.userId)
-console.log('Poll creator ID:', poll.creatorId)
-console.log('Poll ID:', poll.id)
           const voteCount = Object.values(poll.votes || {}).reduce(
             (total, count) => total + count,
             0
           )
-          console.log('Logged-in user ID:', user?.userId)
-console.log('Poll creator ID:', poll.creatorId)
-console.log('Poll ID:', poll.id)
 
           return (
             <article className="panel-card community-card" key={poll.id}>
@@ -85,19 +91,25 @@ console.log('Poll ID:', poll.id)
                   className="button button--outline button--small"
                   to={`/polls/${poll.id}/results`}
                 >
-View Poll & Results</Link>{String(poll.creatorId) === String(user?.userId) && (
-  <button type="button"
-    className="button button--outline button--small"
-    onClick={() => handleDelete(poll.id)}
-    disabled={deletingId === poll.id}
-  >
-    <Trash2 size={14} />
-    {deletingId === poll.id ? 'Deleting...' : 'Delete'}
-  </button>
-)}</div>
+                  View Poll & Results
+                </Link>
+
+                {String(poll.creatorId) === String(user?.userId) && (
+                  <button
+                    type="button"
+                    className="button button--outline button--small"
+                    onClick={() => handleDelete(poll.id)}
+                    disabled={deletingId === poll.id}
+                  >
+                    <Trash2 size={14} />
+                    {deletingId === poll.id ? 'Deleting...' : 'Delete'}
+                  </button>
+                )}
+              </div>
             </article>
           )
         })}
+
         {polls.length === 0 && (
           <div className="panel-card empty-state">
             <h2>No polls yet</h2>
@@ -105,6 +117,19 @@ View Poll & Results</Link>{String(poll.creatorId) === String(user?.userId) && (
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={showDeleteDialog}
+        title="Delete Poll"
+        message="Are you sure you want to delete this poll?"
+        confirmText="Delete"
+        cancelText="Cancel"
+        onConfirm={confirmDelete}
+        onCancel={() => {
+          setShowDeleteDialog(false)
+          setSelectedPollId(null)
+        }}
+      />
     </div>
   )
 }

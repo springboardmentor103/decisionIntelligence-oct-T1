@@ -184,10 +184,10 @@ export default function Register() {
                 onClick={() => togglePassword('password')}
               >
                 {passwordVisible.password ? (
-                  <EyeOff size={16} />
-                ) : (
-                  <Eye size={16} />
-                )}
+  <Eye size={16} />
+) : (
+  <EyeOff size={16} />
+)}
               </button>
             </div>
 
@@ -214,10 +214,10 @@ export default function Register() {
                 onClick={() => togglePassword('confirmPassword')}
               >
                 {passwordVisible.confirmPassword ? (
-                  <EyeOff size={16} />
-                ) : (
-                  <Eye size={16} />
-                )}
+  <Eye size={16} />
+) : (
+  <EyeOff size={16} />
+)}
               </button>
             </div>
 
