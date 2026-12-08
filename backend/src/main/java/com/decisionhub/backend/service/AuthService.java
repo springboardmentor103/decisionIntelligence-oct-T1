@@ -1,4 +1,3 @@
-
 package com.decisionhub.backend.service;
 
 import com.decisionhub.backend.dto.RegisterRequest;
@@ -22,4 +21,8 @@ public interface AuthService {
     SettingsResponse getSettings(String email);
 
     SettingsResponse updateSettings(String email, UpdateSettingsRequest request);
+
+    void requestPasswordReset(String email);
+
+    void resetPassword(String token, String newPassword);
 }

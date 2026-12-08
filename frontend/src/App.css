@@ -490,7 +490,7 @@ fieldset.form-control legend { padding: 0; margin-bottom: 7px; }
 .auth-card--register .form-input { min-height: 30px; padding: 6px 10px; }
 .password-field-wrap { position: relative; }
 .password-field-wrap .form-input { padding-right: 35px; }
-.password-toggle { position: absolute; right: 8px; bottom: 7px; display: grid; place-items: center; padding: 3px; color: #7987a0; border: 0; background: transparent; cursor: pointer; }
+.password-toggle { position: absolute; right: 8px; bottom: 13px; display: grid; place-items: center; padding: 3px; color: #7987a0; border: 0; background: transparent; cursor: pointer; }
 .terms-checkbox { display: flex; align-items: flex-start; gap: 6px; color: #5f6d86; font-size: 9px; }
 .terms-checkbox input { width: 12px; height: 12px; margin: 1px 0 0; accent-color: var(--teal); }
 .terms-checkbox a, .auth-links a { color: #099f91; text-decoration: none; font-weight: 600; }

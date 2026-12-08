@@ -1,9 +1,15 @@
-
 package com.decisionhub.backend.controller;
 
 import com.decisionhub.backend.dto.RegisterRequest;
 import com.decisionhub.backend.dto.LoginRequest;
 import com.decisionhub.backend.dto.AuthResponse;
+import com.decisionhub.backend.dto.ProfileResponse;
+import com.decisionhub.backend.dto.SettingsResponse;
+import com.decisionhub.backend.dto.UpdateProfileRequest;
+import com.decisionhub.backend.dto.UpdateSettingsRequest;
+import com.decisionhub.backend.dto.ForgotPasswordRequest;
+import com.decisionhub.backend.dto.ResetPasswordRequest;
+
 import com.decisionhub.backend.service.AuthService;
 
 import jakarta.validation.Valid;
@@ -11,10 +17,6 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.decisionhub.backend.dto.ProfileResponse;
-import com.decisionhub.backend.dto.SettingsResponse;
-import com.decisionhub.backend.dto.UpdateProfileRequest;
-import com.decisionhub.backend.dto.UpdateSettingsRequest;
 import org.springframework.security.core.Authentication;
 
 import java.util.Map;
@@ -53,7 +55,37 @@ public class AuthController {
 
         return ResponseEntity.ok(response);
     }
-        // Get logged-in user's profile
+
+    // Request password reset
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, String>> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request) {
+
+        authService.requestPasswordReset(request.getEmail());
+
+        return ResponseEntity.ok(Map.of(
+                "message",
+                "If an account exists with that email, password reset instructions will be sent."
+        ));
+    }
+
+    // Reset password using token
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, String>> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request) {
+
+        authService.resetPassword(
+                request.getToken(),
+                request.getNewPassword()
+        );
+
+        return ResponseEntity.ok(Map.of(
+                "message",
+                "Password updated successfully. Please sign in with your new password."
+        ));
+    }
+
+    // Get logged-in user's profile
     @GetMapping("/me")
     public ResponseEntity<ProfileResponse> getProfile(
             Authentication authentication) {

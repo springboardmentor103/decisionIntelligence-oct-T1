@@ -1,3 +1,6 @@
+
+import { useState } from 'react'
+
 export default function InputField({
   label,
   id,
@@ -8,7 +11,15 @@ export default function InputField({
   error,
   placeholder,
   autoComplete,
+  showPasswordToggle = false,
 }) {
+  const [showPassword, setShowPassword] = useState(false)
+
+  const inputType =
+    type === 'password' && showPasswordToggle && showPassword
+      ? 'text'
+      : type
+
   return (
     <div className="field-group">
       {label ? (
@@ -16,17 +27,25 @@ export default function InputField({
           {label}
         </label>
       ) : null}
-      <input
-        id={id}
-        name={name}
-        type={type}
-        className={`form-input ${error ? 'is-invalid' : ''}`.trim()}
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        aria-invalid={Boolean(error)}
-      />
+
+      <div style={{ position: 'relative', width: '100%' }}>
+        <input
+          id={id}
+          name={name}
+          type={inputType}
+          className={`form-input ${error ? 'is-invalid' : ''}`.trim()}
+          value={value}
+          onChange={onChange}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          aria-invalid={Boolean(error)}
+          style={showPasswordToggle ? { paddingRight: '45px' } : undefined}
+        />
+
+        
+        
+      </div>
+
       {error ? <span className="field-error">{error}</span> : null}
     </div>
   )
